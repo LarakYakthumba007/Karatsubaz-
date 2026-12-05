@@ -1,0 +1,67 @@
+{
+  "source_video": "video2.mp4",
+  "output_video": "video2_annotated.mp4",
+  "output_video_url": "/outputs/video2_annotated.mp4",
+  "telemetry_csv": "data/telemetry.csv",
+  "processed_at": "2026-12-05T08:37:28.743350+00:00",
+  "model_used": "yolo11s.pt",
+  "duration_sec": 14.8,
+  "source_fps": 25.0,
+  "output_fps": 25.0,
+  "frame_skip": 1,
+  "processed_frames": 370,
+  "resolution": "960x540",
+  "codec": "avc1",
+  "browser_playable": true,
+  "meters_per_pixel": 0.055,
+  "roi_only": true,
+  "roi_zones": {
+    "Approach 1": [
+      [
+        0.0073,
+        0.8944
+      ],
+      [
+        0.3333,
+        0.9907
+      ],
+      [
+        0.826,
+        0.4111
+      ],
+      [
+        0.6646,
+        0.337
+      ]
+    ]
+  },
+  "unique_vehicles_total": 15,
+  "unique_by_class": {
+    "motorcycle": 0,
+    "car": 15,
+    "bus": 0,
+    "truck": 0
+  },
+  "avg_pcu_load": 6.28,
+  "peak_pcu_load": 8.0,
+  "avg_speed_kmh": 14.16,
+  "telemetry_rows": 15,
+  "zone_breakdown": {
+    "Approach 1": {
+      "unique_vehicles": 15,
+      "by_class": {
+        "motorcycle": 0,
+        "car": 15,
+        "bus": 0,
+        "truck": 0
+      },
+      "avg_pcu_load": 7.0,
+      "peak_pcu_load": 9.0,
+      "recommended_green_sec": 22.6
+    }
+  },
+  "recommended_green_times": {
+    "Approach 1": 22.6
+  },
+  "processing_time_sec": 74.27
+}

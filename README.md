@@ -29,17 +29,20 @@ Open `http://localhost:8000`.
 
 ## Video Processing CLI
 
-Run the computer vision pipeline directly on an `.mp4` recording:
+Run the computer vision pipeline directly on an `.mp4` recording (add `--select-roi` to click 4 points on the first frame for 1 or more ways):
 
 ```bash
-python cv_pipeline/process_video.py --input road.mp4 --output outputs/annotated.mp4 --frame-skip 2 --resize 960 --meters-per-pixel 0.055
+python cv_pipeline/process_video.py --input uploads/video.mp4 --select-roi
 ```
 
 Flags:
+- `--select-roi`: opens frame 1 so you can click 4 points for Approach 1 (press `Enter` for 1-way, or `N` to add more ways)
+- `--all-frame`: include detections outside the selected ROI polygons (by default only vehicles inside your ROI are tracked/counted)
 - `--model`: YOLO weights (`yolo11n.pt` or `yolov8n.pt`)
 - `--frame-skip`: process every Nth frame for faster CPU execution
 - `--resize`: output width (`960`, `640`), `WxH`, or `0` for original size
 - `--meters-per-pixel`: pixel-to-meter calibration factor
+- `--homography-dims`: real road dimensions `WIDTHxLENGTH` in meters for your 4-point ROI (e.g. `7x25`)
 - `--homography-json`: optional 4-point ground-plane calibration JSON (`src_points`, `dst_meters`)
 - `--roi-config`: custom approach zone polygons JSON
 - `--include-bicycle`: include bicycle detections as 0.5 PCU
