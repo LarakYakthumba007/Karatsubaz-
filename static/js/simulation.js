@@ -24,6 +24,8 @@
   const FUEL_PRICE_NPR_PER_L = 170.0;
   const CO2_KG_PER_L = 2.31;
 
+  const CSV_COLUMNS = ['metric', 'fixed_timed', 'smart_adaptive', 'change_pct'];
+
   const VEHICLE_SPECS = {
     motorcycle: {
       pcu: 0.5,
@@ -200,10 +202,6 @@
       this.emergencyActive = false;
       this.emergencyAxis = null;
       this.failSafeActive = false;
-      this.lastComputedPcu = 0;
-
-      this.phaseHistory = [];
-      this.lastHistoryMark = -1;
 
       this.vehicles = [];
       this.backlogs = {
@@ -218,6 +216,8 @@
       this.completedWaitSum = 0;
       this.maxQueueLength = 0;
       this.currentQueueLength = 0;
+      this.queueIntegral = 0;
+      this.greenDurations = [];
       this.idleFuelLiters = 0;
       this.lastAmbulanceClearSec = null;
       this.nextVehId = 1;
@@ -307,26 +307,6 @@
       return { pcu, count };
     }
 
-    getApproachQueueStats(dir) {
-      let count = 0;
-      let waitSum = 0;
-      for (let l = 0; l < 2; l++) {
-        const bl = this.backlogs[dir][l];
-        for (let k = 0; k < bl.length; k++) {
-          count += 1;
-          waitSum += bl[k].waitTime;
-        }
-      }
-      for (let i = 0; i < this.vehicles.length; i++) {
-        const v = this.vehicles[i];
-        if (v.dir === dir && v.s <= STOP_S + 6 && v.speed < 12) {
-          count += 1;
-          waitSum += v.waitTime;
-        }
-      }
-      return { count, avgWait: count > 0 ? waitSum / count : 0 };
-    }
-
     findApproachingAmbulanceAxis() {
       for (let i = 0; i < this.vehicles.length; i++) {
         const v = this.vehicles[i];
@@ -348,15 +328,6 @@
       return null;
     }
 
-    recordPhaseHistory() {
-      if (this.simTime - this.lastHistoryMark < 0.5) return;
-      this.lastHistoryMark = this.simTime;
-      this.phaseHistory.push(this.phase);
-      if (this.phaseHistory.length > 120) {
-        this.phaseHistory.shift();
-      }
-    }
-
     updateController(dt, failSafeMode) {
       this.failSafeActive = this.mode === 'adaptive' && failSafeMode;
       this.phaseElapsed += dt;
@@ -365,6 +336,7 @@
         this.emergencyActive = false;
         this.emergencyAxis = null;
         if (this.phase === 'NS_GREEN' && this.phaseElapsed >= this.fixedGreenSec) {
+          this.greenDurations.push(this.phaseElapsed);
           this.phase = 'NS_YELLOW';
           this.phaseElapsed = 0;
           this.phaseDuration = YELLOW_TIME;
@@ -377,6 +349,7 @@
           this.phaseElapsed = 0;
           this.phaseDuration = this.fixedGreenSec;
         } else if (this.phase === 'EW_GREEN' && this.phaseElapsed >= this.fixedGreenSec) {
+          this.greenDurations.push(this.phaseElapsed);
           this.phase = 'EW_YELLOW';
           this.phaseElapsed = 0;
           this.phaseDuration = YELLOW_TIME;
@@ -389,7 +362,6 @@
           this.phaseElapsed = 0;
           this.phaseDuration = this.fixedGreenSec;
         }
-        this.recordPhaseHistory();
         return;
       }
 
@@ -403,26 +375,22 @@
             this.phase = 'EW_YELLOW';
             this.phaseElapsed = 0;
             this.phaseDuration = EMERGENCY_YELLOW_TIME;
-            this.recordPhaseHistory();
             return;
           }
           if (this.phase === 'EW_YELLOW' && this.phaseElapsed >= EMERGENCY_YELLOW_TIME) {
             this.phase = 'EW_ALL_RED';
             this.phaseElapsed = 0;
             this.phaseDuration = ALL_RED_TIME;
-            this.recordPhaseHistory();
             return;
           }
           if (this.phase === 'EW_ALL_RED' && this.phaseElapsed >= ALL_RED_TIME) {
             this.phase = 'NS_GREEN';
             this.phaseElapsed = 0;
             this.phaseDuration = T_MAX;
-            this.recordPhaseHistory();
             return;
           }
           if (this.phase === 'NS_GREEN') {
             this.phaseDuration = Math.max(this.phaseDuration, this.phaseElapsed + 5.0);
-            this.recordPhaseHistory();
             return;
           }
         } else {
@@ -430,26 +398,22 @@
             this.phase = 'NS_YELLOW';
             this.phaseElapsed = 0;
             this.phaseDuration = EMERGENCY_YELLOW_TIME;
-            this.recordPhaseHistory();
             return;
           }
           if (this.phase === 'NS_YELLOW' && this.phaseElapsed >= EMERGENCY_YELLOW_TIME) {
             this.phase = 'NS_ALL_RED';
             this.phaseElapsed = 0;
             this.phaseDuration = ALL_RED_TIME;
-            this.recordPhaseHistory();
             return;
           }
           if (this.phase === 'NS_ALL_RED' && this.phaseElapsed >= ALL_RED_TIME) {
             this.phase = 'EW_GREEN';
             this.phaseElapsed = 0;
             this.phaseDuration = T_MAX;
-            this.recordPhaseHistory();
             return;
           }
           if (this.phase === 'EW_GREEN') {
             this.phaseDuration = Math.max(this.phaseDuration, this.phaseElapsed + 5.0);
-            this.recordPhaseHistory();
             return;
           }
         }
@@ -461,7 +425,6 @@
         const activeDemand = this.computeAxisDemand(activeAxis);
         const oppDemand = this.computeAxisDemand(oppAxis);
 
-        this.lastComputedPcu = activeDemand.pcu;
         const dynamicTarget = clip(T_MIN + K_PCU * activeDemand.pcu, T_MIN, T_MAX);
         this.phaseDuration = clip(
           Math.max(this.phaseDuration, dynamicTarget),
@@ -477,6 +440,7 @@
         const maxOut = this.phaseElapsed >= this.phaseDuration;
 
         if (gapOut || maxOut) {
+          this.greenDurations.push(this.phaseElapsed);
           this.phase = activeAxis === 'NS' ? 'NS_YELLOW' : 'EW_YELLOW';
           this.phaseElapsed = 0;
           this.phaseDuration = YELLOW_TIME;
@@ -487,7 +451,6 @@
         this.phaseDuration = ALL_RED_TIME;
       } else if (this.phase === 'NS_ALL_RED' && this.phaseElapsed >= ALL_RED_TIME) {
         const ewDemand = this.computeAxisDemand('EW');
-        this.lastComputedPcu = ewDemand.pcu;
         this.phase = 'EW_GREEN';
         this.phaseElapsed = 0;
         this.phaseDuration = clip(T_MIN + K_PCU * ewDemand.pcu, T_MIN, T_MAX);
@@ -497,12 +460,10 @@
         this.phaseDuration = ALL_RED_TIME;
       } else if (this.phase === 'EW_ALL_RED' && this.phaseElapsed >= ALL_RED_TIME) {
         const nsDemand = this.computeAxisDemand('NS');
-        this.lastComputedPcu = nsDemand.pcu;
         this.phase = 'NS_GREEN';
         this.phaseElapsed = 0;
         this.phaseDuration = clip(T_MIN + K_PCU * nsDemand.pcu, T_MIN, T_MAX);
       }
-      this.recordPhaseHistory();
     }
 
     step(dt, failSafeMode) {
@@ -658,9 +619,26 @@
       this.vehicles = this.vehicles.filter((v) => v.s < EXIT_S);
 
       this.currentQueueLength = onCanvasQueued + backlogQueued;
+      this.queueIntegral += this.currentQueueLength * dt;
       if (this.currentQueueLength > this.maxQueueLength) {
         this.maxQueueLength = this.currentQueueLength;
       }
+    }
+
+    getAverageQueueLength() {
+      if (this.simTime <= 0.01) return 0;
+      return this.queueIntegral / this.simTime;
+    }
+
+    getAverageGreenPhaseSec() {
+      if (this.greenDurations.length === 0) {
+        return this.phase.includes('GREEN') ? this.phaseDuration : this.fixedGreenSec;
+      }
+      let sum = 0;
+      for (let i = 0; i < this.greenDurations.length; i++) {
+        sum += this.greenDurations[i];
+      }
+      return sum / this.greenDurations.length;
     }
 
     getAverageWaitSeconds() {
@@ -792,7 +770,7 @@
 
       ctx.fillStyle = '#1a1e26';
       ctx.beginPath();
-      ctx.roundRect(bx + 14, by + 56, bw - 28, bh - 70, 4);
+      ctx.roundRect(bx + 14, by + 14, bw - 28, bh - 28, 4);
       ctx.fill();
     });
 
@@ -1085,133 +1063,164 @@
   let speedMultiplier = 1;
   let paused = false;
   let failSafeMode = false;
+  let activeScenario = 'morning_rush';
   let ratesPerMin = { ...SCENARIOS.morning_rush };
   let arrivalAccum = { N: 0, S: 0, E: 0, W: 0 };
 
-  let waitChart = null;
-  let co2Chart = null;
-  let lastChartSampleSec = -10;
-  const chartLabels = [];
-  const chartFixedWait = [];
-  const chartAdaptiveWait = [];
-  const chartFixedCo2 = [];
-  const chartAdaptiveCo2 = [];
+  let lastAutoSaveMs = 0;
 
-  function initLiveCharts() {
-    if (!window.Chart) return;
-    const waitEl = document.getElementById('chart-sim-wait');
-    if (waitEl) {
-      if (waitChart) waitChart.destroy();
-      waitChart = new Chart(waitEl.getContext('2d'), {
-        type: 'line',
-        data: {
-          labels: chartLabels,
-          datasets: [
-            {
-              label: 'Fixed Avg Wait (s)',
-              data: chartFixedWait,
-              borderColor: '#ef4444',
-              backgroundColor: 'rgba(239, 68, 68, 0.08)',
-              borderWidth: 1.8,
-              fill: true,
-              tension: 0.25,
-              pointRadius: 0,
-            },
-            {
-              label: 'Smart Avg Wait (s)',
-              data: chartAdaptiveWait,
-              borderColor: '#10b981',
-              backgroundColor: 'rgba(16, 185, 129, 0.08)',
-              borderWidth: 1.8,
-              fill: true,
-              tension: 0.25,
-              pointRadius: 0,
-            },
-          ],
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          animation: false,
-          interaction: { mode: 'index', intersect: false },
-          plugins: {
-            legend: {
-              position: 'top',
-              align: 'end',
-              labels: { boxWidth: 8, usePointStyle: true, color: '#9ca3af', font: { size: 10 } },
-            },
-          },
-          scales: {
-            x: {
-              grid: { color: '#1e2128' },
-              ticks: { maxTicksLimit: 8, color: '#8b94a3', font: { size: 10, family: "'JetBrains Mono', monospace" } },
-            },
-            y: {
-              beginAtZero: true,
-              grid: { color: '#1e2128' },
-              ticks: { color: '#8b94a3', font: { size: 10, family: "'JetBrains Mono', monospace" } },
-            },
-          },
-        },
+  function formatPctDelta(fixedVal, smartVal) {
+    if (!Number.isFinite(fixedVal) || !Number.isFinite(smartVal) || Math.abs(fixedVal) < 1e-6) {
+      return '0.0%';
+    }
+    const pct = ((smartVal - fixedVal) / fixedVal) * 100;
+    const sign = pct > 0 ? '+' : '';
+    return `${sign}${pct.toFixed(1)}%`;
+  }
+
+  function buildSummaryRows() {
+    const duration = Number(fixedWorld.simTime.toFixed(1));
+    const fixedGreenAvg = fixedWorld.getAverageGreenPhaseSec();
+    const smartGreenAvg = adaptiveWorld.getAverageGreenPhaseSec();
+
+    const fixedWaitAvg = fixedWorld.getAverageWaitSeconds();
+    const smartWaitAvg = adaptiveWorld.getAverageWaitSeconds();
+
+    const fixedQueueAvg = fixedWorld.getAverageQueueLength();
+    const smartQueueAvg = adaptiveWorld.getAverageQueueLength();
+
+    const fixedFuel = fixedWorld.idleFuelLiters;
+    const smartFuel = adaptiveWorld.idleFuelLiters;
+    const fixedFuelNpr = fixedFuel * FUEL_PRICE_NPR_PER_L;
+    const smartFuelNpr = smartFuel * FUEL_PRICE_NPR_PER_L;
+
+    const fixedCo2 = fixedFuel * CO2_KG_PER_L;
+    const smartCo2 = smartFuel * CO2_KG_PER_L;
+
+    const rows = [
+      {
+        metric: 'run_duration_sec',
+        fixed_timed: duration,
+        smart_adaptive: duration,
+        change_pct: '0.0%',
+      },
+      {
+        metric: 'scenario',
+        fixed_timed: activeScenario,
+        smart_adaptive: activeScenario,
+        change_pct: '',
+      },
+      {
+        metric: 'avg_green_phase_sec',
+        fixed_timed: Number(fixedGreenAvg.toFixed(1)),
+        smart_adaptive: Number(smartGreenAvg.toFixed(1)),
+        change_pct: formatPctDelta(fixedGreenAvg, smartGreenAvg),
+      },
+      {
+        metric: 'avg_wait_time_sec',
+        fixed_timed: Number(fixedWaitAvg.toFixed(2)),
+        smart_adaptive: Number(smartWaitAvg.toFixed(2)),
+        change_pct: formatPctDelta(fixedWaitAvg, smartWaitAvg),
+      },
+      {
+        metric: 'total_vehicles_spawned',
+        fixed_timed: fixedWorld.totalSpawned,
+        smart_adaptive: adaptiveWorld.totalSpawned,
+        change_pct: '0.0%',
+      },
+      {
+        metric: 'vehicles_cleared',
+        fixed_timed: fixedWorld.totalCleared,
+        smart_adaptive: adaptiveWorld.totalCleared,
+        change_pct: formatPctDelta(fixedWorld.totalCleared, adaptiveWorld.totalCleared),
+      },
+      {
+        metric: 'avg_queue_length',
+        fixed_timed: Number(fixedQueueAvg.toFixed(2)),
+        smart_adaptive: Number(smartQueueAvg.toFixed(2)),
+        change_pct: formatPctDelta(fixedQueueAvg, smartQueueAvg),
+      },
+      {
+        metric: 'max_queue_length',
+        fixed_timed: fixedWorld.maxQueueLength,
+        smart_adaptive: adaptiveWorld.maxQueueLength,
+        change_pct: formatPctDelta(fixedWorld.maxQueueLength, adaptiveWorld.maxQueueLength),
+      },
+      {
+        metric: 'idle_fuel_liters',
+        fixed_timed: Number(fixedFuel.toFixed(4)),
+        smart_adaptive: Number(smartFuel.toFixed(4)),
+        change_pct: formatPctDelta(fixedFuel, smartFuel),
+      },
+      {
+        metric: 'idle_fuel_cost_npr',
+        fixed_timed: Number(fixedFuelNpr.toFixed(2)),
+        smart_adaptive: Number(smartFuelNpr.toFixed(2)),
+        change_pct: formatPctDelta(fixedFuelNpr, smartFuelNpr),
+      },
+      {
+        metric: 'idle_co2_emissions_kg',
+        fixed_timed: Number(fixedCo2.toFixed(4)),
+        smart_adaptive: Number(smartCo2.toFixed(4)),
+        change_pct: formatPctDelta(fixedCo2, smartCo2),
+      },
+    ];
+
+    if (fixedWorld.lastAmbulanceClearSec !== null || adaptiveWorld.lastAmbulanceClearSec !== null) {
+      const fAmb = fixedWorld.lastAmbulanceClearSec;
+      const sAmb = adaptiveWorld.lastAmbulanceClearSec;
+      rows.push({
+        metric: 'ambulance_clearance_sec',
+        fixed_timed: fAmb !== null ? Number(fAmb.toFixed(2)) : 'pending',
+        smart_adaptive: sAmb !== null ? Number(sAmb.toFixed(2)) : 'pending',
+        change_pct: (fAmb !== null && sAmb !== null) ? formatPctDelta(fAmb, sAmb) : '',
       });
     }
 
-    const co2El = document.getElementById('chart-sim-co2');
-    if (co2El) {
-      if (co2Chart) co2Chart.destroy();
-      co2Chart = new Chart(co2El.getContext('2d'), {
-        type: 'line',
-        data: {
-          labels: chartLabels,
-          datasets: [
-            {
-              label: 'Fixed Idle CO₂ (g)',
-              data: chartFixedCo2,
-              borderColor: '#ef4444',
-              backgroundColor: 'rgba(239, 68, 68, 0.08)',
-              borderWidth: 1.8,
-              fill: true,
-              tension: 0.25,
-              pointRadius: 0,
-            },
-            {
-              label: 'Smart Idle CO₂ (g)',
-              data: chartAdaptiveCo2,
-              borderColor: '#10b981',
-              backgroundColor: 'rgba(16, 185, 129, 0.08)',
-              borderWidth: 1.8,
-              fill: true,
-              tension: 0.25,
-              pointRadius: 0,
-            },
-          ],
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          animation: false,
-          interaction: { mode: 'index', intersect: false },
-          plugins: {
-            legend: {
-              position: 'top',
-              align: 'end',
-              labels: { boxWidth: 8, usePointStyle: true, color: '#9ca3af', font: { size: 10 } },
-            },
-          },
-          scales: {
-            x: {
-              grid: { color: '#1e2128' },
-              ticks: { maxTicksLimit: 8, color: '#8b94a3', font: { size: 10, family: "'JetBrains Mono', monospace" } },
-            },
-            y: {
-              beginAtZero: true,
-              grid: { color: '#1e2128' },
-              ticks: { color: '#8b94a3', font: { size: 10, family: "'JetBrains Mono', monospace" } },
-            },
-          },
-        },
+    return rows;
+  }
+
+  async function persistToServer() {
+    const rows = buildSummaryRows();
+    try {
+      const res = await fetch('/api/simulation/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rows }),
       });
+      if (res.ok) {
+        const statusEl = document.getElementById('csv-save-status');
+        if (statusEl) {
+          statusEl.textContent = `Saved (${fixedWorld.simTime.toFixed(0)}s run)`;
+        }
+      }
+    } catch (err) {
+      console.error(err);
     }
+    return rows;
+  }
+
+  function buildCsvString(rows) {
+    const lines = [CSV_COLUMNS.join(',')];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      lines.push(CSV_COLUMNS.map((col) => r[col] ?? '').join(','));
+    }
+    return lines.join('\n');
+  }
+
+  async function exportCsvNow() {
+    const rows = await persistToServer();
+    const csvText = buildCsvString(rows);
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `simulation_${activeScenario}_${Math.round(fixedWorld.simTime)}s.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 
   function pickVehicleType() {
@@ -1252,11 +1261,6 @@
     adaptiveWorld.lastAmbulanceClearSec = null;
     fixedWorld.spawnVehicle(evt);
     adaptiveWorld.spawnVehicle(evt);
-    const resEl = document.getElementById('sim-emergency-result');
-    if (resEl) {
-      resEl.textContent = `Ambulance dispatched on ${dir} approach — tracking Fixed vs. Smart clearance...`;
-      resEl.classList.remove('hidden');
-    }
   }
 
   function resetSimulation(newSeed) {
@@ -1265,16 +1269,6 @@
     arrivalAccum = { N: 0.4, S: 0.3, E: 0.2, W: 0.2 };
     fixedWorld.reset();
     adaptiveWorld.reset();
-    chartLabels.length = 0;
-    chartFixedWait.length = 0;
-    chartAdaptiveWait.length = 0;
-    chartFixedCo2.length = 0;
-    chartAdaptiveCo2.length = 0;
-    lastChartSampleSec = -10;
-    if (waitChart) waitChart.update('none');
-    if (co2Chart) co2Chart.update('none');
-    const resEl = document.getElementById('sim-emergency-result');
-    if (resEl) resEl.classList.add('hidden');
     document.getElementById('sim-seed-label').textContent = String(seed);
 
     for (let i = 0; i < 8; i++) {
@@ -1282,12 +1276,6 @@
       fixedWorld.step(0.25, failSafeMode);
       adaptiveWorld.step(0.25, failSafeMode);
     }
-  }
-
-  function formatSimClock(sec) {
-    const mins = Math.floor(sec / 60);
-    const rem = Math.floor(sec % 60);
-    return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   }
 
   function formatPhaseLabel(world) {
@@ -1300,81 +1288,10 @@
     return `${axis} ${state} ${rem}s`;
   }
 
-  let lastKpiUpdate = 0;
-  function updateDashboardKPIs(nowMs) {
-    if (nowMs - lastKpiUpdate < 160) return;
-    lastKpiUpdate = nowMs;
-
-    const fixedWait = fixedWorld.getAverageWaitSeconds();
-    const adaptWait = adaptiveWorld.getAverageWaitSeconds();
-    const waitReductionPct = fixedWait > 0.5 ? ((fixedWait - adaptWait) / fixedWait) * 100 : 0;
-
-    document.getElementById('kpi-wait-fixed').textContent = `${fixedWait.toFixed(1)}s`;
-    document.getElementById('kpi-wait-adaptive').textContent = `${adaptWait.toFixed(1)}s`;
-    const badge = document.getElementById('kpi-wait-badge');
-    if (waitReductionPct >= 0) {
-      badge.textContent = `-${waitReductionPct.toFixed(0)}%`;
-      badge.className = 'font-mono tabular font-medium text-emerald-400';
-    } else {
-      badge.textContent = `+${Math.abs(waitReductionPct).toFixed(0)}%`;
-      badge.className = 'font-mono tabular font-medium text-amber-400';
-    }
-
-    document.getElementById('kpi-queue-fixed').textContent = String(fixedWorld.maxQueueLength);
-    document.getElementById('kpi-queue-adaptive').textContent = String(adaptiveWorld.maxQueueLength);
-    const qPct = fixedWorld.maxQueueLength > 0
-      ? ((fixedWorld.maxQueueLength - adaptiveWorld.maxQueueLength) / fixedWorld.maxQueueLength) * 100
-      : 0;
-    const qBadge = document.getElementById('kpi-queue-badge');
-    qBadge.textContent = qPct >= 0 ? `-${qPct.toFixed(0)}%` : `+${Math.abs(qPct).toFixed(0)}%`;
-    qBadge.className = qPct >= 0 ? 'font-mono tabular text-[11px] font-medium text-emerald-400' : 'font-mono tabular text-[11px] text-amber-400';
-
-    document.getElementById('kpi-cleared-fixed').textContent = String(fixedWorld.totalCleared);
-    document.getElementById('kpi-cleared-adaptive').textContent = String(adaptiveWorld.totalCleared);
-    const clearedPct = fixedWorld.totalCleared > 0
-      ? ((adaptiveWorld.totalCleared - fixedWorld.totalCleared) / fixedWorld.totalCleared) * 100
-      : 0;
-    document.getElementById('kpi-cleared-badge').textContent = `${clearedPct >= 0 ? '+' : ''}${clearedPct.toFixed(0)}%`;
-
-    const fuelFixedL = fixedWorld.idleFuelLiters;
-    const fuelAdaptL = adaptiveWorld.idleFuelLiters;
-    const fuelSavedL = Math.max(0, fuelFixedL - fuelAdaptL);
-    const fuelPct = fuelFixedL > 0.0005 ? ((fuelFixedL - fuelAdaptL) / fuelFixedL) * 100 : 0;
-    const fuelSavedNpr = fuelSavedL * FUEL_PRICE_NPR_PER_L;
-
-    const co2FixedKg = fuelFixedL * CO2_KG_PER_L;
-    const co2AdaptKg = fuelAdaptL * CO2_KG_PER_L;
-    const co2AvoidedKg = Math.max(0, co2FixedKg - co2AdaptKg);
-    const co2Pct = co2FixedKg > 0.001 ? ((co2FixedKg - co2AdaptKg) / co2FixedKg) * 100 : 0;
-
-    document.getElementById('kpi-fuel-npr').textContent = `NPR ${fuelSavedNpr.toFixed(1)}`;
-    document.getElementById('kpi-fuel-liters').textContent = `${fuelSavedL.toFixed(3)} L saved`;
-    const fuelBadge = document.getElementById('kpi-fuel-badge');
-    if (fuelBadge) {
-      fuelBadge.textContent = fuelPct >= 0 ? `-${fuelPct.toFixed(0)}%` : `+${Math.abs(fuelPct).toFixed(0)}%`;
-    }
-
-    document.getElementById('kpi-co2-kg').textContent = `${(co2AvoidedKg * 1000).toFixed(0)} g`;
-    const co2Badge = document.getElementById('kpi-co2-badge');
-    if (co2Badge) {
-      co2Badge.textContent = co2Pct >= 0 ? `-${co2Pct.toFixed(0)}%` : `+${Math.abs(co2Pct).toFixed(0)}%`;
-      co2Badge.className = co2Pct >= 0 ? 'font-mono tabular font-medium text-emerald-400' : 'font-mono tabular font-medium text-amber-400';
-    }
-    document.getElementById('kpi-sim-clock').textContent = `${formatSimClock(fixedWorld.simTime)} · ${fixedWorld.totalSpawned} veh`;
-
-    const resEl = document.getElementById('sim-emergency-result');
-    if (resEl && (adaptiveWorld.lastAmbulanceClearSec !== null || fixedWorld.lastAmbulanceClearSec !== null)) {
-      const fTxt = fixedWorld.lastAmbulanceClearSec !== null ? `${fixedWorld.lastAmbulanceClearSec.toFixed(1)}s` : 'waiting...';
-      const aTxt = adaptiveWorld.lastAmbulanceClearSec !== null ? `${adaptiveWorld.lastAmbulanceClearSec.toFixed(1)}s` : 'clearing...';
-      let deltaTxt = '';
-      if (fixedWorld.lastAmbulanceClearSec !== null && adaptiveWorld.lastAmbulanceClearSec !== null) {
-        const diff = fixedWorld.lastAmbulanceClearSec - adaptiveWorld.lastAmbulanceClearSec;
-        const pct = (diff / Math.max(0.1, fixedWorld.lastAmbulanceClearSec)) * 100;
-        deltaTxt = diff > 0 ? `  (${diff.toFixed(1)}s / ${pct.toFixed(0)}% faster)` : '';
-      }
-      resEl.textContent = `Ambulance clearance — Fixed: ${fTxt} · Smart: ${aTxt}${deltaTxt}`;
-      resEl.classList.remove('hidden');
-    }
+  let lastUiUpdate = 0;
+  function updateHeaderLabels(nowMs) {
+    if (nowMs - lastUiUpdate < 160) return;
+    lastUiUpdate = nowMs;
 
     document.getElementById('fixed-phase-pill').textContent = formatPhaseLabel(fixedWorld);
     document.getElementById('adaptive-phase-pill').textContent = formatPhaseLabel(adaptiveWorld);
@@ -1399,24 +1316,6 @@
       formulaEl.className = 'font-mono text-[11px] text-[#8c93a0]';
       dotEl.className = 'h-1.5 w-1.5 rounded-full bg-emerald-500';
     }
-
-    if ((waitChart || co2Chart) && fixedWorld.simTime - lastChartSampleSec >= 3.0) {
-      lastChartSampleSec = fixedWorld.simTime;
-      chartLabels.push(formatSimClock(fixedWorld.simTime));
-      chartFixedWait.push(Number(fixedWait.toFixed(1)));
-      chartAdaptiveWait.push(Number(adaptWait.toFixed(1)));
-      chartFixedCo2.push(Number((co2FixedKg * 1000).toFixed(0)));
-      chartAdaptiveCo2.push(Number((co2AdaptKg * 1000).toFixed(0)));
-      if (chartLabels.length > 50) {
-        chartLabels.shift();
-        chartFixedWait.shift();
-        chartAdaptiveWait.shift();
-        chartFixedCo2.shift();
-        chartAdaptiveCo2.shift();
-      }
-      if (waitChart) waitChart.update('none');
-      if (co2Chart) co2Chart.update('none');
-    }
   }
 
   function applyRatesToSliders() {
@@ -1435,6 +1334,7 @@
     slider.addEventListener('input', () => {
       ratesPerMin[dir] = Number(slider.value);
       label.textContent = slider.value;
+      activeScenario = 'custom';
       document.querySelectorAll('.preset-btn').forEach((b) => b.classList.remove('active'));
     });
   });
@@ -1453,6 +1353,7 @@
     btn.addEventListener('click', () => {
       const key = btn.dataset.preset;
       if (!SCENARIOS[key]) return;
+      activeScenario = key;
       document.querySelectorAll('.preset-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       ratesPerMin = { ...SCENARIOS[key] };
@@ -1487,13 +1388,17 @@
     failSafeMode = Boolean(ev.target.checked);
   });
 
+  const exportBtn = document.getElementById('btn-export-csv');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', exportCsvNow);
+  }
+
   let lastFrameMs = performance.now();
   function animate(nowMs) {
     const rawDt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000.0));
     lastFrameMs = nowMs;
 
-    const simVisible = !document.getElementById('tab-sim').classList.contains('hidden');
-    if (!paused && simVisible) {
+    if (!paused) {
       const totalDt = rawDt * speedMultiplier;
       const steps = speedMultiplier > 2 ? 4 : speedMultiplier > 1 ? 2 : 1;
       const subDt = totalDt / steps;
@@ -1502,34 +1407,22 @@
         fixedWorld.step(subDt, failSafeMode);
         adaptiveWorld.step(subDt, failSafeMode);
       }
+      if (nowMs - lastAutoSaveMs >= 3000) {
+        lastAutoSaveMs = nowMs;
+        persistToServer();
+      }
     }
 
-    if (simVisible) {
-      const flashClock = nowMs / 1000.0;
-      const fixedCtx = setupHiDpiCanvas(fixedCanvas);
-      const adaptiveCtx = setupHiDpiCanvas(adaptiveCanvas);
-      drawIntersection(fixedCtx, fixedWorld, flashClock);
-      drawIntersection(adaptiveCtx, adaptiveWorld, flashClock);
-      updateDashboardKPIs(nowMs);
-    }
+    const flashClock = nowMs / 1000.0;
+    const fixedCtx = setupHiDpiCanvas(fixedCanvas);
+    const adaptiveCtx = setupHiDpiCanvas(adaptiveCanvas);
+    drawIntersection(fixedCtx, fixedWorld, flashClock);
+    drawIntersection(adaptiveCtx, adaptiveWorld, flashClock);
+    updateHeaderLabels(nowMs);
 
     requestAnimationFrame(animate);
   }
 
-  window.NepalSimSync = function syncSimChartsToAnalytics() {
-    lastKpiUpdate = 0;
-    updateDashboardKPIs(performance.now());
-    if (waitChart) {
-      waitChart.resize();
-      waitChart.update('none');
-    }
-    if (co2Chart) {
-      co2Chart.resize();
-      co2Chart.update('none');
-    }
-  };
-
-  initLiveCharts();
   applyRatesToSliders();
   resetSimulation(seed);
   requestAnimationFrame(animate);

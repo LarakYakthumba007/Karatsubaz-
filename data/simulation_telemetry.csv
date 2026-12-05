@@ -1,0 +1,13 @@
+sim_time_sec,scenario,fixed_green_sec,failsafe,total_spawned,fixed_phase,smart_phase,fixed_queue,smart_queue,fixed_max_queue,smart_max_queue,fixed_cleared,smart_cleared,fixed_avg_wait_sec,smart_avg_wait_sec,wait_reduction_pct,fixed_idle_fuel_l,smart_idle_fuel_l,fuel_saved_l,fuel_saved_npr,fixed_co2_kg,smart_co2_kg,co2_avoided_kg,co2_reduction_pct,fixed_ambulance_sec,smart_ambulance_sec
+,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,

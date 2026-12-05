@@ -3,7 +3,7 @@
   "output_video": "video2_annotated.mp4",
   "output_video_url": "/outputs/video2_annotated.mp4",
   "telemetry_csv": "data/telemetry.csv",
-  "processed_at": "2026-12-05T08:37:28.743350+00:00",
+  "processed_at": "2026-12-05T11:25:45.408200+00:00",
   "model_used": "yolo11s.pt",
   "duration_sec": 14.8,
   "source_fps": 25.0,
@@ -18,50 +18,50 @@
   "roi_zones": {
     "Approach 1": [
       [
-        0.0073,
-        0.8944
+        0.0042,
+        0.8167
       ],
       [
-        0.3333,
-        0.9907
+        0.6344,
+        0.3037
       ],
       [
-        0.826,
-        0.4111
+        0.849,
+        0.3574
       ],
       [
-        0.6646,
-        0.337
+        0.3187,
+        0.9981
       ]
     ]
   },
-  "unique_vehicles_total": 15,
+  "unique_vehicles_total": 17,
   "unique_by_class": {
     "motorcycle": 0,
-    "car": 15,
+    "car": 17,
     "bus": 0,
     "truck": 0
   },
-  "avg_pcu_load": 6.28,
-  "peak_pcu_load": 8.0,
-  "avg_speed_kmh": 14.16,
+  "avg_pcu_load": 7.26,
+  "peak_pcu_load": 10.0,
+  "avg_speed_kmh": 12.17,
   "telemetry_rows": 15,
   "zone_breakdown": {
     "Approach 1": {
-      "unique_vehicles": 15,
+      "unique_vehicles": 17,
       "by_class": {
         "motorcycle": 0,
-        "car": 15,
+        "car": 17,
         "bus": 0,
         "truck": 0
       },
-      "avg_pcu_load": 7.0,
-      "peak_pcu_load": 9.0,
-      "recommended_green_sec": 22.6
+      "avg_pcu_load": 8.07,
+      "peak_pcu_load": 10.0,
+      "recommended_green_sec": 24.5
     }
   },
   "recommended_green_times": {
-    "Approach 1": 22.6
+    "Approach 1": 24.5
   },
-  "processing_time_sec": 74.27
+  "processing_time_sec": 56.56
 }
