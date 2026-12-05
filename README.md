@@ -13,7 +13,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-## Run the Simulation Website
+## Run the Simulation Website:
 
 ```bash
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
