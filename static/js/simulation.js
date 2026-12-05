@@ -28,45 +28,65 @@
     motorcycle: {
       pcu: 0.5,
       length: 14,
-      width: 7,
-      maxSpeed: 98,
-      accel: 88,
+      width: 6.5,
+      maxSpeed: 102,
+      maxAccel: 66,
+      comfortDecel: 85,
+      minGap: 5.5,
+      timeHeadway: 0.42,
+      reactionSec: 0.22,
       idleFuelLph: 0.18,
       colors: ['#60a5fa', '#93c5fd', '#3b82f6'],
     },
     car: {
       pcu: 1.0,
       length: 23,
-      width: 12,
-      maxSpeed: 84,
-      accel: 68,
+      width: 11.5,
+      maxSpeed: 86,
+      maxAccel: 46,
+      comfortDecel: 72,
+      minGap: 9.0,
+      timeHeadway: 0.62,
+      reactionSec: 0.36,
       idleFuelLph: 0.70,
       colors: ['#e5e7eb', '#d1d5db', '#9ca3af', '#cbd5e1'],
     },
     bus: {
       pcu: 2.5,
       length: 37,
-      width: 14,
-      maxSpeed: 65,
-      accel: 45,
+      width: 13.5,
+      maxSpeed: 64,
+      maxAccel: 28,
+      comfortDecel: 54,
+      minGap: 11.0,
+      timeHeadway: 0.85,
+      reactionSec: 0.52,
       idleFuelLph: 1.50,
       colors: ['#eab308', '#d97706', '#f59e0b'],
     },
     truck: {
       pcu: 2.5,
       length: 34,
-      width: 14,
-      maxSpeed: 62,
-      accel: 42,
+      width: 13.5,
+      maxSpeed: 60,
+      maxAccel: 25,
+      comfortDecel: 50,
+      minGap: 11.0,
+      timeHeadway: 0.90,
+      reactionSec: 0.56,
       idleFuelLph: 1.50,
       colors: ['#dc2626', '#ef4444', '#b91c1c'],
     },
     ambulance: {
       pcu: 1.5,
       length: 28,
-      width: 13,
-      maxSpeed: 112,
-      accel: 96,
+      width: 12.5,
+      maxSpeed: 116,
+      maxAccel: 76,
+      comfortDecel: 92,
+      minGap: 8.5,
+      timeHeadway: 0.45,
+      reactionSec: 0.14,
       idleFuelLph: 0.90,
       colors: ['#ffffff'],
     },
@@ -108,10 +128,10 @@
     return { x, y, angle: Math.atan2(dy, dx) };
   }
 
-  function laneToWorld(dir, lane, s, turn) {
+  function laneToWorld(dir, lane, s, turn, lateral) {
     const outer = 41;
     const inner = 17;
-    const offset = lane === 0 ? outer : inner;
+    const offset = (lane === 0 ? outer : inner) + (lateral || 0);
 
     if (turn === 'left' && lane === 0 && s > TURN_ENTRY_S) {
       const intoTurn = s - TURN_ENTRY_S;
@@ -182,6 +202,9 @@
       this.failSafeActive = false;
       this.lastComputedPcu = 0;
 
+      this.phaseHistory = [];
+      this.lastHistoryMark = -1;
+
       this.vehicles = [];
       this.backlogs = {
         N: [[], []],
@@ -196,23 +219,33 @@
       this.maxQueueLength = 0;
       this.currentQueueLength = 0;
       this.idleFuelLiters = 0;
+      this.lastAmbulanceClearSec = null;
       this.nextVehId = 1;
     }
 
     spawnVehicle(event) {
       const spec = VEHICLE_SPECS[event.type];
+      const lateral = event.type === 'motorcycle' ? (event.bikeSide ? 3.5 : -3.5) : 0;
       const veh = {
         id: this.nextVehId++,
         type: event.type,
         dir: event.dir,
         lane: event.lane,
         turn: event.turn,
+        lateral,
         color: spec.colors[event.colorIdx % spec.colors.length],
         length: spec.length,
         width: spec.width,
         pcu: spec.pcu,
         maxSpeed: spec.maxSpeed,
-        accel: spec.accel,
+        maxAccel: spec.maxAccel,
+        comfortDecel: spec.comfortDecel,
+        minGap: spec.minGap,
+        timeHeadway: spec.timeHeadway,
+        reactionSec: spec.reactionSec,
+        reactionTimer: 0,
+        wasStopped: false,
+        isBraking: false,
         idleFuelLph: spec.idleFuelLph,
         s: -spec.length,
         speed: spec.maxSpeed * 0.72,
@@ -233,6 +266,7 @@
         this.vehicles.push(veh);
       } else {
         veh.speed = 0;
+        veh.wasStopped = true;
         this.backlogs[veh.dir][veh.lane].push(veh);
       }
     }
@@ -314,6 +348,15 @@
       return null;
     }
 
+    recordPhaseHistory() {
+      if (this.simTime - this.lastHistoryMark < 0.5) return;
+      this.lastHistoryMark = this.simTime;
+      this.phaseHistory.push(this.phase);
+      if (this.phaseHistory.length > 120) {
+        this.phaseHistory.shift();
+      }
+    }
+
     updateController(dt, failSafeMode) {
       this.failSafeActive = this.mode === 'adaptive' && failSafeMode;
       this.phaseElapsed += dt;
@@ -346,6 +389,7 @@
           this.phaseElapsed = 0;
           this.phaseDuration = this.fixedGreenSec;
         }
+        this.recordPhaseHistory();
         return;
       }
 
@@ -359,22 +403,26 @@
             this.phase = 'EW_YELLOW';
             this.phaseElapsed = 0;
             this.phaseDuration = EMERGENCY_YELLOW_TIME;
+            this.recordPhaseHistory();
             return;
           }
           if (this.phase === 'EW_YELLOW' && this.phaseElapsed >= EMERGENCY_YELLOW_TIME) {
             this.phase = 'EW_ALL_RED';
             this.phaseElapsed = 0;
             this.phaseDuration = ALL_RED_TIME;
+            this.recordPhaseHistory();
             return;
           }
           if (this.phase === 'EW_ALL_RED' && this.phaseElapsed >= ALL_RED_TIME) {
             this.phase = 'NS_GREEN';
             this.phaseElapsed = 0;
             this.phaseDuration = T_MAX;
+            this.recordPhaseHistory();
             return;
           }
           if (this.phase === 'NS_GREEN') {
             this.phaseDuration = Math.max(this.phaseDuration, this.phaseElapsed + 5.0);
+            this.recordPhaseHistory();
             return;
           }
         } else {
@@ -382,22 +430,26 @@
             this.phase = 'NS_YELLOW';
             this.phaseElapsed = 0;
             this.phaseDuration = EMERGENCY_YELLOW_TIME;
+            this.recordPhaseHistory();
             return;
           }
           if (this.phase === 'NS_YELLOW' && this.phaseElapsed >= EMERGENCY_YELLOW_TIME) {
             this.phase = 'NS_ALL_RED';
             this.phaseElapsed = 0;
             this.phaseDuration = ALL_RED_TIME;
+            this.recordPhaseHistory();
             return;
           }
           if (this.phase === 'NS_ALL_RED' && this.phaseElapsed >= ALL_RED_TIME) {
             this.phase = 'EW_GREEN';
             this.phaseElapsed = 0;
             this.phaseDuration = T_MAX;
+            this.recordPhaseHistory();
             return;
           }
           if (this.phase === 'EW_GREEN') {
             this.phaseDuration = Math.max(this.phaseDuration, this.phaseElapsed + 5.0);
+            this.recordPhaseHistory();
             return;
           }
         }
@@ -450,6 +502,7 @@
         this.phaseElapsed = 0;
         this.phaseDuration = clip(T_MIN + K_PCU * nsDemand.pcu, T_MIN, T_MAX);
       }
+      this.recordPhaseHistory();
     }
 
     step(dt, failSafeMode) {
@@ -480,7 +533,8 @@
           if (minRear > 10) {
             const nextV = queue.shift();
             nextV.s = -nextV.length * 0.5;
-            nextV.speed = 18;
+            nextV.speed = 14;
+            nextV.wasStopped = false;
             this.vehicles.push(nextV);
           }
           backlogQueued += queue.length;
@@ -488,7 +542,6 @@
       }
 
       let onCanvasQueued = 0;
-      const MIN_GAP = 8.5;
 
       for (let d = 0; d < DIRECTIONS.length; d++) {
         const dir = DIRECTIONS[d];
@@ -508,46 +561,78 @@
             const leader = i > 0 ? laneVehs[i - 1] : null;
             const front = v.s + v.length * 0.5;
 
-            let maxAllowedFront = EXIT_S + 100;
+            let desiredSpeed = v.maxSpeed;
+            if (v.turn === 'left' && v.s >= TURN_ENTRY_S - 32 && v.s <= TURN_ENTRY_S + TURN_ARC_LEN + 12) {
+              desiredSpeed = v.maxSpeed * 0.60;
+            }
+
+            let obstacleGap = 1e6;
+            let relSpeed = 0;
+            let hardStopFront = EXIT_S + 100;
 
             if (leader) {
               const leaderRear = leader.s - leader.length * 0.5;
-              maxAllowedFront = Math.min(maxAllowedFront, leaderRear - MIN_GAP);
+              const gap = leaderRear - front;
+              const effectiveMinGap = (v.type === 'motorcycle' && leader.type === 'motorcycle') ? 4.8 : v.minGap;
+              if (gap < obstacleGap) {
+                obstacleGap = gap;
+                relSpeed = v.speed - leader.speed;
+              }
+              hardStopFront = Math.min(hardStopFront, leaderRear - effectiveMinGap);
             }
 
             const mustStopForSignal =
               light === 'red' ||
-              (light === 'yellow' && front <= STOP_S - 12);
+              (light === 'yellow' && front <= STOP_S - 14);
 
             if (mustStopForSignal && front <= STOP_S + 3) {
-              maxAllowedFront = Math.min(maxAllowedFront, STOP_S);
+              const stopGap = STOP_S - front;
+              if (stopGap < obstacleGap) {
+                obstacleGap = stopGap;
+                relSpeed = v.speed;
+              }
+              hardStopFront = Math.min(hardStopFront, STOP_S);
             }
 
-            const distToObstacle = maxAllowedFront - front;
-            let targetSpeed = v.maxSpeed;
+            const s0 = v.minGap;
+            const safeGap = Math.max(0.5, obstacleGap);
+            const desiredDynGap =
+              s0 +
+              Math.max(
+                0,
+                v.speed * v.timeHeadway +
+                  (v.speed * relSpeed) / (2 * Math.sqrt(v.maxAccel * v.comfortDecel))
+              );
 
-            if (v.turn === 'left' && v.s >= TURN_ENTRY_S - 28 && v.s <= TURN_ENTRY_S + TURN_ARC_LEN + 10) {
-              targetSpeed = Math.min(targetSpeed, v.maxSpeed * 0.62);
+            const freeTerm = 1 - Math.pow(v.speed / Math.max(1, desiredSpeed), 4);
+            const intTerm = Math.pow(desiredDynGap / safeGap, 2);
+            let accel = v.maxAccel * (freeTerm - intTerm);
+            accel = clip(accel, -v.comfortDecel * 2.4, v.maxAccel);
+
+            if (v.wasStopped && accel > 2) {
+              v.reactionTimer += dt;
+              if (v.reactionTimer < v.reactionSec) {
+                accel = 0;
+              } else {
+                v.wasStopped = false;
+                v.reactionTimer = 0;
+              }
             }
 
-            if (distToObstacle <= 1.2) {
-              targetSpeed = 0;
-            } else if (distToObstacle < 56) {
-              targetSpeed = Math.min(targetSpeed, v.maxSpeed * Math.sqrt(distToObstacle / 56));
-            }
-
-            if (v.speed < targetSpeed) {
-              v.speed = Math.min(targetSpeed, v.speed + v.accel * dt);
-            } else {
-              const decel = v.accel * 2.8;
-              v.speed = Math.max(targetSpeed, v.speed - decel * dt);
-            }
-
+            v.speed = Math.max(0, v.speed + accel * dt);
+            v.isBraking = accel < -14 || v.speed < 6;
             v.s += v.speed * dt;
 
-            if (v.s + v.length * 0.5 > maxAllowedFront) {
-              v.s = maxAllowedFront - v.length * 0.5;
+            if (v.s + v.length * 0.5 > hardStopFront) {
+              v.s = hardStopFront - v.length * 0.5;
               v.speed = 0;
+              v.isBraking = true;
+            }
+
+            if (v.speed < 2.0) {
+              v.wasStopped = true;
+            } else {
+              v.reactionTimer = 0;
             }
 
             const isQueued = v.s <= STOP_S + 6 && v.speed < 10;
@@ -562,6 +647,9 @@
               v.clearedCounted = true;
               this.totalCleared += 1;
               this.completedWaitSum += v.waitTime;
+              if (v.type === 'ambulance') {
+                this.lastAmbulanceClearSec = this.simTime - v.spawnTime;
+              }
             }
           }
         }
@@ -626,7 +714,7 @@
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.16)';
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.15)';
     ctx.beginPath();
     ctx.moveTo(10, 0);
     ctx.lineTo(1, -4.5);
@@ -638,8 +726,8 @@
     ctx.closePath();
     ctx.fill();
     if (withLeft) {
-      ctx.strokeStyle = 'rgba(203, 213, 225, 0.16)';
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.15)';
+      ctx.lineWidth = 2.1;
       ctx.beginPath();
       ctx.moveTo(-2, 0);
       ctx.quadraticCurveTo(2, -1, 3, -7);
@@ -651,18 +739,18 @@
   function drawTrafficLightPost(ctx, x, y, state, horizontal) {
     const w = horizontal ? 34 : 13;
     const h = horizontal ? 13 : 34;
-    ctx.fillStyle = '#090c11';
-    ctx.strokeStyle = '#3f4756';
-    ctx.lineWidth = 1.3;
+    ctx.fillStyle = '#090b0e';
+    ctx.strokeStyle = '#3d4451';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.roundRect(x - w / 2, y - h / 2, w, h, 3.5);
     ctx.fill();
     ctx.stroke();
 
     const bulbs = [
-      { key: 'red', color: '#ef4444', dim: '#3f1518', offset: -10 },
-      { key: 'yellow', color: '#f59e0b', dim: '#3d2a0c', offset: 0 },
-      { key: 'green', color: '#22c55e', dim: '#0f3620', offset: 10 },
+      { key: 'red', color: '#ef4444', dim: '#3b1417', offset: -10 },
+      { key: 'yellow', color: '#f59e0b', dim: '#3a290b', offset: 0 },
+      { key: 'green', color: '#10b981', dim: '#0d3324', offset: 10 },
     ];
 
     bulbs.forEach((b) => {
@@ -672,18 +760,18 @@
       ctx.save();
       if (active) {
         ctx.shadowColor = b.color;
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = 9;
       }
       ctx.fillStyle = active ? b.color : b.dim;
       ctx.beginPath();
-      ctx.arc(bx, by, 3.5, 0, Math.PI * 2);
+      ctx.arc(bx, by, 3.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     });
   }
 
   function drawEnvironment(ctx) {
-    ctx.fillStyle = '#0e1116';
+    ctx.fillStyle = '#0e1014';
     ctx.fillRect(0, 0, SIZE, SIZE);
 
     const blockSize = CENTER - HALF_R - 20;
@@ -694,29 +782,29 @@
       [CENTER + HALF_R + 10, CENTER + HALF_R + 10, blockSize, blockSize],
     ];
     blocks.forEach(([bx, by, bw, bh]) => {
-      ctx.fillStyle = '#14181f';
-      ctx.strokeStyle = '#232933';
+      ctx.fillStyle = '#15181e';
+      ctx.strokeStyle = '#242932';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.roundRect(bx, by, bw, bh, 8);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#191e27';
+      ctx.fillStyle = '#1a1e26';
       ctx.beginPath();
       ctx.roundRect(bx + 14, by + 56, bw - 28, bh - 70, 4);
       ctx.fill();
     });
 
-    ctx.fillStyle = '#1f242d';
+    ctx.fillStyle = '#20242c';
     ctx.fillRect(CENTER - HALF_R, 0, ROAD_W, SIZE);
     ctx.fillRect(0, CENTER - HALF_R, SIZE, ROAD_W);
 
-    ctx.fillStyle = '#232933';
+    ctx.fillStyle = '#242933';
     ctx.fillRect(CENTER - HALF_R, CENTER - HALF_R, ROAD_W, ROAD_W);
 
-    ctx.strokeStyle = '#333b48';
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = '#343b47';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(CENTER - HALF_R, 0); ctx.lineTo(CENTER - HALF_R, CENTER - HALF_R);
     ctx.moveTo(CENTER + HALF_R, 0); ctx.lineTo(CENTER + HALF_R, CENTER - HALF_R);
@@ -728,8 +816,8 @@
     ctx.moveTo(CENTER + HALF_R, CENTER + HALF_R); ctx.lineTo(SIZE, CENTER + HALF_R);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(217, 119, 6, 0.55)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(217, 119, 6, 0.52)';
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(CENTER - 1.5, 0); ctx.lineTo(CENTER - 1.5, STOP_S - 6);
     ctx.moveTo(CENTER + 1.5, 0); ctx.lineTo(CENTER + 1.5, STOP_S - 6);
@@ -741,7 +829,7 @@
     ctx.moveTo(CLEAR_S + 6, CENTER + 1.5); ctx.lineTo(SIZE, CENTER + 1.5);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(156, 163, 175, 0.24)';
+    ctx.strokeStyle = 'rgba(156, 163, 175, 0.22)';
     ctx.lineWidth = 1;
     ctx.setLineDash([8, 8]);
     ctx.beginPath();
@@ -763,7 +851,7 @@
     drawRoadArrow(ctx, SIZE - 145, CENTER + 41, Math.PI, true);
     drawRoadArrow(ctx, SIZE - 145, CENTER + 17, Math.PI, false);
 
-    ctx.fillStyle = 'rgba(229, 231, 235, 0.16)';
+    ctx.fillStyle = 'rgba(229, 231, 235, 0.14)';
     for (let offset = -50; offset <= 44; offset += 12) {
       ctx.fillRect(CENTER + offset, CENTER - HALF_R - 14, 6, 12);
       ctx.fillRect(CENTER + offset, CENTER + HALF_R + 2, 6, 12);
@@ -771,8 +859,8 @@
       ctx.fillRect(CENTER + HALF_R + 2, CENTER + offset, 12, 6);
     }
 
-    ctx.strokeStyle = 'rgba(229, 231, 235, 0.65)';
-    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = 'rgba(229, 231, 235, 0.62)';
+    ctx.lineWidth = 2.3;
     ctx.beginPath();
     ctx.moveTo(CENTER + 3, STOP_S); ctx.lineTo(CENTER + HALF_R - 2, STOP_S);
     ctx.moveTo(CENTER - HALF_R + 2, CLEAR_S); ctx.lineTo(CENTER - 3, CLEAR_S);
@@ -780,7 +868,7 @@
     ctx.moveTo(CLEAR_S, CENTER + 3); ctx.lineTo(CLEAR_S, CENTER + HALF_R - 2);
     ctx.stroke();
 
-    ctx.font = '600 10px "Inter", sans-serif';
+    ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = '#6b7280';
     ctx.textAlign = 'center';
     ctx.fillText('N', CENTER + 29, 13);
@@ -790,42 +878,8 @@
     ctx.textAlign = 'left';
   }
 
-  function drawApproachHud(ctx, world) {
-    const items = [
-      { dir: 'N', x: CENTER + HALF_R + 16, y: 24, align: 'left' },
-      { dir: 'S', x: 22, y: SIZE - 34, align: 'left' },
-      { dir: 'W', x: 22, y: CENTER - HALF_R - 18, align: 'left' },
-      { dir: 'E', x: CENTER + HALF_R + 16, y: CENTER + HALF_R + 28, align: 'left' },
-    ];
-    items.forEach(({ dir, x, y }) => {
-      const st = world.getApproachQueueStats(dir);
-      const sat = clip(st.count / 16, 0, 1);
-      const barColor = sat > 0.65 ? '#ef4444' : sat > 0.35 ? '#f59e0b' : '#22c55e';
-
-      ctx.font = '500 10px "JetBrains Mono", monospace';
-      ctx.fillStyle = '#c9d1dc';
-      ctx.fillText(`${dir} Q:${st.count}  ${st.avgWait.toFixed(0)}s`, x, y);
-
-      ctx.fillStyle = '#232933';
-      ctx.fillRect(x, y + 5, 76, 3.5);
-      ctx.fillStyle = barColor;
-      ctx.fillRect(x, y + 5, 76 * sat, 3.5);
-    });
-  }
-
   function drawIntersection(ctx, world, flashClock) {
     drawEnvironment(ctx);
-
-    const nsDemand = world.computeAxisDemand('NS');
-    const ewDemand = world.computeAxisDemand('EW');
-
-    ctx.font = '500 10px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#e5e7eb';
-    ctx.fillText(`N-S PCU ${nsDemand.pcu.toFixed(1)}`, 22, 30);
-    ctx.fillStyle = '#8b94a3';
-    ctx.fillText(`E-W PCU ${ewDemand.pcu.toFixed(1)}`, 22, 45);
-
-    drawApproachHud(ctx, world);
 
     const nsLight = world.getLightState('N');
     const ewLight = world.getLightState('E');
@@ -840,14 +894,14 @@
     const activeColor =
       world.phase.includes('ALL_RED') ? '#ef4444'
         : world.phase.includes('YELLOW') ? '#f59e0b'
-          : (world.emergencyActive ? '#ef4444' : '#22c55e');
+          : (world.emergencyActive ? '#ef4444' : '#10b981');
 
-    ctx.fillStyle = 'rgba(14, 17, 22, 0.92)';
+    ctx.fillStyle = 'rgba(14, 16, 20, 0.92)';
     ctx.beginPath();
     ctx.arc(CENTER, CENTER, 24, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = '#262d38';
+    ctx.strokeStyle = '#262b35';
     ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.arc(CENTER, CENTER, 22, 0, Math.PI * 2);
@@ -866,7 +920,7 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`${remSec}s`, CENTER, CENTER - 4);
-    ctx.font = '600 8px "Inter", sans-serif';
+    ctx.font = '600 8px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = activeColor;
     const centerLabel = world.phase.includes('ALL_RED')
       ? 'CLEAR'
@@ -879,37 +933,13 @@
       drawVehicle(ctx, world.vehicles[i], flashClock);
     }
 
-    const backlogCoords = {
-      N: { x: CENTER + 29, y: 28 },
-      S: { x: CENTER - 29, y: SIZE - 22 },
-      W: { x: 36, y: CENTER - 29 },
-      E: { x: SIZE - 36, y: CENTER + 29 },
-    };
-    DIRECTIONS.forEach((dir) => {
-      const blCount = world.backlogs[dir][0].length + world.backlogs[dir][1].length;
-      if (blCount > 0) {
-        const pos = backlogCoords[dir];
-        ctx.fillStyle = '#dc2626';
-        ctx.beginPath();
-        ctx.roundRect(pos.x - 22, pos.y - 8.5, 44, 17, 4);
-        ctx.fill();
-        ctx.fillStyle = '#fff';
-        ctx.font = '600 10px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`+${blCount}`, pos.x, pos.y);
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'alphabetic';
-      }
-    });
-
     if (world.mode === 'adaptive' && world.emergencyActive && !world.failSafeActive) {
       ctx.fillStyle = '#dc2626';
       ctx.beginPath();
       ctx.roundRect(CENTER - 126, 10, 252, 24, 5);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.font = '600 10px "Inter", sans-serif';
+      ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(`EMERGENCY GREEN CORRIDOR (${world.emergencyAxis})`, CENTER, 25);
       ctx.textAlign = 'left';
@@ -919,7 +949,7 @@
       ctx.fillStyle = 'rgba(156, 163, 175, 0.16)';
       ctx.fillRect(0, 0, SIZE, SIZE);
 
-      ctx.fillStyle = 'rgba(23, 27, 34, 0.94)';
+      ctx.fillStyle = 'rgba(20, 22, 26, 0.95)';
       ctx.strokeStyle = '#f59e0b';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
@@ -928,7 +958,7 @@
       ctx.stroke();
 
       ctx.fillStyle = '#fef3c7';
-      ctx.font = '600 10px "Inter", sans-serif';
+      ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('FOG / CAMERA FEED LOST — FAIL-SAFE', CENTER, 27);
       ctx.font = '500 10px "JetBrains Mono", monospace';
@@ -939,13 +969,29 @@
   }
 
   function drawVehicle(ctx, v, flashClock) {
-    const pos = laneToWorld(v.dir, v.lane, v.s, v.turn);
+    const pos = laneToWorld(v.dir, v.lane, v.s, v.turn, v.lateral);
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.rotate(pos.angle);
 
     const halfL = v.length * 0.5;
     const halfW = v.width * 0.5;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+    ctx.beginPath();
+    ctx.roundRect(-halfL + 1.5, -halfW + 1.5, v.length, v.width, 3);
+    ctx.fill();
+
+    if (v.speed > 14) {
+      ctx.fillStyle = 'rgba(254, 249, 195, 0.08)';
+      ctx.beginPath();
+      ctx.moveTo(halfL, -halfW * 0.6);
+      ctx.lineTo(halfL + 16, -halfW * 1.4);
+      ctx.lineTo(halfL + 16, halfW * 1.4);
+      ctx.lineTo(halfL, halfW * 0.6);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     if (v.type === 'ambulance') {
       const redPhase = Math.sin(flashClock * 16) > 0;
@@ -974,18 +1020,18 @@
 
       ctx.fillStyle = '#111827';
       ctx.beginPath();
-      ctx.arc(-1, 0, 2.4, 0, Math.PI * 2);
+      ctx.arc(-1, 0, 2.3, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
-      ctx.fillRect(halfL - 1.5, -1.3, 1.8, 2.6);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.9)';
+      ctx.fillRect(halfL - 1.5, -1.2, 1.8, 2.4);
     } else if (v.type === 'bus') {
       ctx.fillStyle = v.color;
       ctx.beginPath();
       ctx.roundRect(-halfL, -halfW, v.length, v.width, 2.5);
       ctx.fill();
 
-      ctx.fillStyle = 'rgba(17, 24, 39, 0.8)';
+      ctx.fillStyle = 'rgba(17, 24, 39, 0.82)';
       ctx.fillRect(halfL - 6, -halfW + 1.5, 4, v.width - 3);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
       ctx.fillRect(-halfL + 6, -halfW + 3, 8, v.width - 6);
@@ -1018,7 +1064,7 @@
       }
     }
 
-    if (v.speed < 8) {
+    if (v.isBraking) {
       ctx.fillStyle = '#ef4444';
       ctx.fillRect(-halfL - 0.5, -halfW + 1, 1.8, 2.4);
       ctx.fillRect(-halfL - 0.5, halfW - 3.4, 1.8, 2.4);
@@ -1074,8 +1120,8 @@
             {
               label: 'Smart Avg Wait (s)',
               data: chartAdaptiveWait,
-              borderColor: '#22c55e',
-              backgroundColor: 'rgba(34, 197, 94, 0.08)',
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16, 185, 129, 0.08)',
               borderWidth: 1.8,
               fill: true,
               tension: 0.25,
@@ -1097,12 +1143,12 @@
           },
           scales: {
             x: {
-              grid: { color: '#1d222a' },
+              grid: { color: '#1e2128' },
               ticks: { maxTicksLimit: 8, color: '#8b94a3', font: { size: 10, family: "'JetBrains Mono', monospace" } },
             },
             y: {
               beginAtZero: true,
-              grid: { color: '#1d222a' },
+              grid: { color: '#1e2128' },
               ticks: { color: '#8b94a3', font: { size: 10, family: "'JetBrains Mono', monospace" } },
             },
           },
@@ -1131,8 +1177,8 @@
             {
               label: 'Smart Idle CO₂ (g)',
               data: chartAdaptiveCo2,
-              borderColor: '#22c55e',
-              backgroundColor: 'rgba(34, 197, 94, 0.08)',
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16, 185, 129, 0.08)',
               borderWidth: 1.8,
               fill: true,
               tension: 0.25,
@@ -1154,12 +1200,12 @@
           },
           scales: {
             x: {
-              grid: { color: '#1d222a' },
+              grid: { color: '#1e2128' },
               ticks: { maxTicksLimit: 8, color: '#8b94a3', font: { size: 10, family: "'JetBrains Mono', monospace" } },
             },
             y: {
               beginAtZero: true,
-              grid: { color: '#1d222a' },
+              grid: { color: '#1e2128' },
               ticks: { color: '#8b94a3', font: { size: 10, family: "'JetBrains Mono', monospace" } },
             },
           },
@@ -1187,8 +1233,9 @@
         const type = pickVehicleType();
         const lane = rng() < 0.52 ? 0 : 1;
         const turn = (lane === 0 && rng() < 0.24) ? 'left' : 'straight';
+        const bikeSide = rng() < 0.5;
         const colorIdx = Math.floor(rng() * 16);
-        const evt = { dir, type, lane, turn, colorIdx };
+        const evt = { dir, type, lane, turn, bikeSide, colorIdx };
 
         fixedWorld.spawnVehicle(evt);
         adaptiveWorld.spawnVehicle(evt);
@@ -1200,9 +1247,16 @@
     const fixedNsRed = fixedWorld.getLightState('N') === 'red';
     const candidateDirs = fixedNsRed ? ['N', 'S'] : ['E', 'W'];
     const dir = candidateDirs[Math.floor(rng() * candidateDirs.length)];
-    const evt = { dir, type: 'ambulance', lane: 1, turn: 'straight', colorIdx: 0 };
+    const evt = { dir, type: 'ambulance', lane: 1, turn: 'straight', bikeSide: false, colorIdx: 0 };
+    fixedWorld.lastAmbulanceClearSec = null;
+    adaptiveWorld.lastAmbulanceClearSec = null;
     fixedWorld.spawnVehicle(evt);
     adaptiveWorld.spawnVehicle(evt);
+    const resEl = document.getElementById('sim-emergency-result');
+    if (resEl) {
+      resEl.textContent = `Ambulance dispatched on ${dir} approach — tracking Fixed vs. Smart clearance...`;
+      resEl.classList.remove('hidden');
+    }
   }
 
   function resetSimulation(newSeed) {
@@ -1219,6 +1273,8 @@
     lastChartSampleSec = -10;
     if (waitChart) waitChart.update('none');
     if (co2Chart) co2Chart.update('none');
+    const resEl = document.getElementById('sim-emergency-result');
+    if (resEl) resEl.classList.add('hidden');
     document.getElementById('sim-seed-label').textContent = String(seed);
 
     for (let i = 0; i < 8; i++) {
@@ -1306,10 +1362,22 @@
     }
     document.getElementById('kpi-sim-clock').textContent = `${formatSimClock(fixedWorld.simTime)} · ${fixedWorld.totalSpawned} veh`;
 
+    const resEl = document.getElementById('sim-emergency-result');
+    if (resEl && (adaptiveWorld.lastAmbulanceClearSec !== null || fixedWorld.lastAmbulanceClearSec !== null)) {
+      const fTxt = fixedWorld.lastAmbulanceClearSec !== null ? `${fixedWorld.lastAmbulanceClearSec.toFixed(1)}s` : 'waiting...';
+      const aTxt = adaptiveWorld.lastAmbulanceClearSec !== null ? `${adaptiveWorld.lastAmbulanceClearSec.toFixed(1)}s` : 'clearing...';
+      let deltaTxt = '';
+      if (fixedWorld.lastAmbulanceClearSec !== null && adaptiveWorld.lastAmbulanceClearSec !== null) {
+        const diff = fixedWorld.lastAmbulanceClearSec - adaptiveWorld.lastAmbulanceClearSec;
+        const pct = (diff / Math.max(0.1, fixedWorld.lastAmbulanceClearSec)) * 100;
+        deltaTxt = diff > 0 ? `  (${diff.toFixed(1)}s / ${pct.toFixed(0)}% faster)` : '';
+      }
+      resEl.textContent = `Ambulance clearance — Fixed: ${fTxt} · Smart: ${aTxt}${deltaTxt}`;
+      resEl.classList.remove('hidden');
+    }
+
     document.getElementById('fixed-phase-pill').textContent = formatPhaseLabel(fixedWorld);
-    document.getElementById('fixed-queue-pill').textContent = `Q: ${fixedWorld.currentQueueLength}`;
     document.getElementById('adaptive-phase-pill').textContent = formatPhaseLabel(adaptiveWorld);
-    document.getElementById('adaptive-queue-pill').textContent = `Q: ${adaptiveWorld.currentQueueLength}`;
 
     const fixedSub = document.getElementById('fixed-timing-readout');
     if (fixedSub) {
@@ -1319,18 +1387,16 @@
     const formulaEl = document.getElementById('adaptive-formula-readout');
     const dotEl = document.getElementById('adaptive-status-dot');
     if (failSafeMode) {
-      formulaEl.textContent = `FAIL-SAFE: Fixed ${adaptiveWorld.fixedGreenSec}s Cycle (Camera Feed Lost)`;
+      formulaEl.textContent = `Fail-Safe Active · Fixed ${adaptiveWorld.fixedGreenSec}s Cycle`;
       formulaEl.className = 'font-mono text-[11px] text-amber-400';
       dotEl.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
     } else if (adaptiveWorld.emergencyActive) {
-      formulaEl.textContent = `EMERGENCY OVERRIDE: Green Corridor on ${adaptiveWorld.emergencyAxis}`;
+      formulaEl.textContent = `Emergency Green Corridor (${adaptiveWorld.emergencyAxis})`;
       formulaEl.className = 'font-mono text-[11px] text-red-400 font-medium';
       dotEl.className = 'h-1.5 w-1.5 rounded-full bg-red-500';
     } else {
-      const pcu = adaptiveWorld.lastComputedPcu.toFixed(1);
-      const tGreen = adaptiveWorld.phase.includes('GREEN') ? adaptiveWorld.phaseDuration.toFixed(0) : '--';
-      formulaEl.textContent = `T_green = clip(10 + 1.8×${pcu}, 10, 60) = ${tGreen}s`;
-      formulaEl.className = 'font-mono text-[11px] text-[#8b94a3]';
+      formulaEl.textContent = 'Dynamic PCU-weighted signal timing (10s–60s)';
+      formulaEl.className = 'font-mono text-[11px] text-[#8c93a0]';
       dotEl.className = 'h-1.5 w-1.5 rounded-full bg-emerald-500';
     }
 
@@ -1449,6 +1515,19 @@
 
     requestAnimationFrame(animate);
   }
+
+  window.NepalSimSync = function syncSimChartsToAnalytics() {
+    lastKpiUpdate = 0;
+    updateDashboardKPIs(performance.now());
+    if (waitChart) {
+      waitChart.resize();
+      waitChart.update('none');
+    }
+    if (co2Chart) {
+      co2Chart.resize();
+      co2Chart.update('none');
+    }
+  };
 
   initLiveCharts();
   applyRatesToSliders();

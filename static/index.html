@@ -3,19 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kathmandu Traffic Signal Control</title>
+  <title>Kathmandu Signal Control — Adaptive Traffic &amp; Mobility Analytics</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script>
     tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
           fontFamily: {
-            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            sans: ['Plus Jakarta Sans', 'system-ui', '-apple-system', 'sans-serif'],
             mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
           },
         },
@@ -24,24 +24,26 @@
   </script>
   <style>
     :root {
-      --bg: #0b0d10;
-      --surface: #111419;
-      --surface-2: #171b22;
-      --border: #242a33;
-      --border-strong: #343d4b;
-      --text: #e6e9ef;
-      --muted: #8b94a3;
+      --bg: #0c0d0f;
+      --surface: #14161a;
+      --surface-2: #1b1e24;
+      --border: #252932;
+      --border-strong: #373d49;
+      --text: #eceef2;
+      --muted: #8c93a0;
     }
 
     body {
       background: var(--bg);
       color: var(--text);
-      font-family: 'Inter', system-ui, sans-serif;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      letter-spacing: -0.01em;
     }
 
     .panel {
       background: var(--surface);
       border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
     }
 
     .subpanel {
@@ -50,23 +52,22 @@
     }
 
     .tab-btn {
-      position: relative;
       color: var(--muted);
       border-bottom: 2px solid transparent;
-      transition: color 0.15s ease, border-color 0.15s ease;
+      transition: color 0.14s ease, border-color 0.14s ease;
     }
     .tab-btn:hover {
       color: var(--text);
     }
     .tab-btn.active {
       color: #ffffff;
-      border-bottom-color: #e6e9ef;
+      border-bottom-color: #f4f4f5;
     }
 
     .ctrl-btn {
       background: var(--surface-2);
       border: 1px solid var(--border);
-      color: #c9d1dc;
+      color: #c8cdd6;
       transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
     .ctrl-btn:hover {
@@ -74,9 +75,9 @@
       color: #ffffff;
     }
     .ctrl-btn.active {
-      background: #e6e9ef;
-      border-color: #e6e9ef;
-      color: #0b0d10;
+      background: #f4f4f5;
+      border-color: #f4f4f5;
+      color: #0c0d0f;
     }
 
     .tabular {
@@ -84,7 +85,7 @@
     }
 
     input[type="range"] {
-      accent-color: #9ca3af;
+      accent-color: #d4d4d8;
       height: 4px;
     }
 
@@ -95,75 +96,80 @@
     }
 
     ::-webkit-scrollbar { width: 7px; height: 7px; }
-    ::-webkit-scrollbar-track { background: #0b0d10; }
-    ::-webkit-scrollbar-thumb { background: #262c36; border-radius: 3px; }
-    ::-webkit-scrollbar-thumb:hover { background: #374151; }
+    ::-webkit-scrollbar-track { background: #0c0d0f; }
+    ::-webkit-scrollbar-thumb { background: #292d36; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3b404c; }
   </style>
 </head>
 <body class="min-h-screen antialiased">
 
-  <header class="sticky top-0 z-40 border-b border-[#242a33] bg-[#0b0d10]">
+  <header class="sticky top-0 z-40 border-b border-[#252932] bg-[#0c0d0f]/95 backdrop-blur-sm">
     <div class="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
-      <div class="flex items-center gap-6">
-        <div class="py-3.5">
-          <span class="text-sm font-semibold tracking-tight text-white">Kathmandu Signal Control</span>
-          <span class="ml-2 hidden font-mono text-[11px] text-[#8b94a3] sm:inline">CCTV Adaptive Retrofit</span>
+      <div class="flex items-center gap-7">
+        <div class="flex items-center gap-2.5 py-3.5">
+          <span class="inline-flex h-5 w-2.5 flex-col justify-between rounded-sm border border-[#373d49] bg-[#14161a] p-[1.5px]">
+            <span class="h-1 w-full rounded-full bg-red-500"></span>
+            <span class="h-1 w-full rounded-full bg-amber-400"></span>
+            <span class="h-1 w-full rounded-full bg-emerald-500"></span>
+          </span>
+          <span class="text-sm font-semibold tracking-tight text-white">Kathmandu Signal</span>
+          <span class="hidden font-mono text-[11px] text-[#7c8391] sm:inline">/ CCTV Retrofit</span>
         </div>
 
-        <nav class="flex items-center gap-5" role="tablist">
-          <button data-tab="sim" class="tab-btn active py-3.5 text-xs font-medium sm:text-[13px]">
+        <nav class="flex items-center gap-6" role="tablist">
+          <button data-tab="sim" class="tab-btn active py-3.5 text-[13px] font-medium">
             Simulation
           </button>
-          <button data-tab="cv" class="tab-btn py-3.5 text-xs font-medium sm:text-[13px]">
+          <button data-tab="cv" class="tab-btn py-3.5 text-[13px] font-medium">
             Video Pipeline
           </button>
-          <button data-tab="analytics" class="tab-btn py-3.5 text-xs font-medium sm:text-[13px]">
-            Analytics
+          <button data-tab="analytics" class="tab-btn py-3.5 text-[13px] font-medium">
+            Nepal Impact &amp; Analytics
           </button>
         </nav>
       </div>
 
-      <div id="health-pill" class="hidden items-center gap-2 font-mono text-[11px] text-[#8b94a3] md:flex">
+      <div id="health-pill" class="hidden items-center gap-2 font-mono text-[11px] text-[#8c93a0] md:flex">
         <span id="health-dot" class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
         <span id="health-text">Ready</span>
       </div>
     </div>
   </header>
 
-  <main class="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
+  <main class="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
 
     <section id="tab-sim" class="space-y-4">
 
       <div class="panel rounded-lg p-4">
         <div class="flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="mr-1 text-[11px] font-medium uppercase tracking-wider text-[#8b94a3]">Scenario</span>
-            <button data-preset="morning_rush" class="preset-btn ctrl-btn active rounded-md px-2.5 py-1.5 text-xs font-medium">
+            <span class="mr-1 text-[11px] font-medium uppercase tracking-wider text-[#8c93a0]">Scenario</span>
+            <button data-preset="morning_rush" class="preset-btn ctrl-btn active rounded-md px-3 py-1.5 text-xs font-medium">
               Morning Rush (N-S)
             </button>
-            <button data-preset="asymmetric_ew" class="preset-btn ctrl-btn rounded-md px-2.5 py-1.5 text-xs font-medium">
+            <button data-preset="asymmetric_ew" class="preset-btn ctrl-btn rounded-md px-3 py-1.5 text-xs font-medium">
               Bottleneck (80% E-W)
             </button>
-            <button data-preset="balanced" class="preset-btn ctrl-btn rounded-md px-2.5 py-1.5 text-xs font-medium">
+            <button data-preset="balanced" class="preset-btn ctrl-btn rounded-md px-3 py-1.5 text-xs font-medium">
               Balanced Flow
             </button>
-            <span class="ml-1 font-mono text-[11px] text-[#6b7280]">seed:<span id="sim-seed-label">2083</span></span>
+            <span class="ml-1 font-mono text-[11px] text-[#6d7482]">seed:<span id="sim-seed-label">2083</span></span>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
             <div class="subpanel flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs">
-              <span class="text-[#8b94a3]">Fixed</span>
+              <span class="text-[#8c93a0]">Fixed</span>
               <select id="select-fixed-green" class="bg-transparent font-mono text-xs font-medium text-white focus:outline-none">
-                <option value="20" class="bg-[#111419]">20s</option>
-                <option value="30" selected class="bg-[#111419]">30s</option>
-                <option value="45" class="bg-[#111419]">45s</option>
+                <option value="20" class="bg-[#14161a]">20s</option>
+                <option value="30" selected class="bg-[#14161a]">30s</option>
+                <option value="45" class="bg-[#14161a]">45s</option>
               </select>
             </div>
 
             <div class="subpanel flex items-center rounded-md p-0.5">
-              <button data-speed="1" class="speed-btn ctrl-btn active rounded px-2 py-1 font-mono text-[11px] font-medium border-0">1x</button>
-              <button data-speed="2" class="speed-btn ctrl-btn rounded px-2 py-1 font-mono text-[11px] font-medium border-0">2x</button>
-              <button data-speed="5" class="speed-btn ctrl-btn rounded px-2 py-1 font-mono text-[11px] font-medium border-0">5x</button>
+              <button data-speed="1" class="speed-btn ctrl-btn active rounded px-2.5 py-1 font-mono text-[11px] font-medium border-0">1x</button>
+              <button data-speed="2" class="speed-btn ctrl-btn rounded px-2.5 py-1 font-mono text-[11px] font-medium border-0">2x</button>
+              <button data-speed="5" class="speed-btn ctrl-btn rounded px-2.5 py-1 font-mono text-[11px] font-medium border-0">5x</button>
             </div>
 
             <button id="btn-sim-toggle" class="ctrl-btn rounded-md px-3 py-1.5 text-xs font-medium">
@@ -173,192 +179,95 @@
               Reset
             </button>
 
-            <button id="btn-emergency" class="rounded-md border border-red-500/50 bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-500">
+            <button id="btn-emergency" class="rounded-md border border-red-500/40 bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-500">
               Dispatch Ambulance
             </button>
 
-            <label class="subpanel flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-[#c9d1dc] select-none hover:border-[#343d4b]">
-              <input id="toggle-failsafe" type="checkbox" class="h-3.5 w-3.5 rounded border-[#343d4b] bg-[#0b0d10]" />
+            <label class="subpanel flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-[#c8cdd6] select-none hover:border-[#373d49]">
+              <input id="toggle-failsafe" type="checkbox" class="h-3.5 w-3.5 rounded border-[#373d49] bg-[#0c0d0f]" />
               <span>Fail-Safe (Fog)</span>
             </label>
           </div>
         </div>
 
-        <div class="mt-3.5 grid grid-cols-2 gap-3 border-t border-[#242a33] pt-3.5 lg:grid-cols-4">
+        <div class="mt-3.5 grid grid-cols-2 gap-4 border-t border-[#252932] pt-3.5 lg:grid-cols-4">
           <div>
             <div class="flex items-center justify-between text-xs">
-              <span class="text-[#8b94a3]">North (N→S)</span>
-              <span class="font-mono tabular text-[#e6e9ef]"><span id="val-rate-N">44</span>/min</span>
+              <span class="text-[#8c93a0]">North (N→S)</span>
+              <span class="font-mono tabular text-[#eceef2]"><span id="val-rate-N">44</span>/min</span>
             </div>
             <input id="slider-rate-N" type="range" min="2" max="60" value="44" class="mt-1.5 w-full cursor-pointer" />
           </div>
           <div>
             <div class="flex items-center justify-between text-xs">
-              <span class="text-[#8b94a3]">South (S→N)</span>
-              <span class="font-mono tabular text-[#e6e9ef]"><span id="val-rate-S">38</span>/min</span>
+              <span class="text-[#8c93a0]">South (S→N)</span>
+              <span class="font-mono tabular text-[#eceef2]"><span id="val-rate-S">38</span>/min</span>
             </div>
             <input id="slider-rate-S" type="range" min="2" max="60" value="38" class="mt-1.5 w-full cursor-pointer" />
           </div>
           <div>
             <div class="flex items-center justify-between text-xs">
-              <span class="text-[#8b94a3]">East (E→W)</span>
-              <span class="font-mono tabular text-[#e6e9ef]"><span id="val-rate-E">10</span>/min</span>
+              <span class="text-[#8c93a0]">East (E→W)</span>
+              <span class="font-mono tabular text-[#eceef2]"><span id="val-rate-E">10</span>/min</span>
             </div>
             <input id="slider-rate-E" type="range" min="2" max="60" value="10" class="mt-1.5 w-full cursor-pointer" />
           </div>
           <div>
             <div class="flex items-center justify-between text-xs">
-              <span class="text-[#8b94a3]">West (W→E)</span>
-              <span class="font-mono tabular text-[#e6e9ef]"><span id="val-rate-W">10</span>/min</span>
+              <span class="text-[#8c93a0]">West (W→E)</span>
+              <span class="font-mono tabular text-[#eceef2]"><span id="val-rate-W">10</span>/min</span>
             </div>
             <input id="slider-rate-W" type="range" min="2" max="60" value="10" class="mt-1.5 w-full cursor-pointer" />
           </div>
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <div class="panel rounded-lg p-3.5">
-          <div class="flex items-center justify-between text-[11px] text-[#8b94a3]">
-            <span>Avg Wait Time</span>
-            <span id="kpi-wait-badge" class="font-mono tabular font-medium text-emerald-400">--%</span>
-          </div>
-          <div class="mt-2 flex items-baseline justify-between font-mono tabular">
-            <div>
-              <div class="text-[10px] text-[#6b7280]">FIXED</div>
-              <div id="kpi-wait-fixed" class="text-lg font-semibold text-red-400">0.0s</div>
-            </div>
-            <div class="text-right">
-              <div class="text-[10px] text-[#6b7280]">SMART</div>
-              <div id="kpi-wait-adaptive" class="text-lg font-semibold text-emerald-400">0.0s</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="panel rounded-lg p-3.5">
-          <div class="flex items-center justify-between text-[11px] text-[#8b94a3]">
-            <span>Max Queue</span>
-            <span id="kpi-queue-badge" class="font-mono text-[10px] text-[#6b7280]">veh</span>
-          </div>
-          <div class="mt-2 flex items-baseline justify-between font-mono tabular">
-            <div>
-              <div class="text-[10px] text-[#6b7280]">FIXED</div>
-              <div id="kpi-queue-fixed" class="text-lg font-semibold text-red-400">0</div>
-            </div>
-            <div class="text-right">
-              <div class="text-[10px] text-[#6b7280]">SMART</div>
-              <div id="kpi-queue-adaptive" class="text-lg font-semibold text-emerald-400">0</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="panel rounded-lg p-3.5">
-          <div class="flex items-center justify-between text-[11px] text-[#8b94a3]">
-            <span>Cleared</span>
-            <span id="kpi-cleared-badge" class="font-mono tabular text-[11px] text-emerald-400">+0</span>
-          </div>
-          <div class="mt-2 flex items-baseline justify-between font-mono tabular">
-            <div>
-              <div class="text-[10px] text-[#6b7280]">FIXED</div>
-              <div id="kpi-cleared-fixed" class="text-lg font-semibold text-[#d1d5db]">0</div>
-            </div>
-            <div class="text-right">
-              <div class="text-[10px] text-[#6b7280]">SMART</div>
-              <div id="kpi-cleared-adaptive" class="text-lg font-semibold text-white">0</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="panel rounded-lg p-3.5">
-          <div class="flex items-center justify-between text-[11px] text-[#8b94a3]">
-            <span>Idle Fuel Saved</span>
-            <span id="kpi-fuel-badge" class="font-mono tabular font-medium text-emerald-400">--%</span>
-          </div>
-          <div class="mt-2 font-mono tabular">
-            <div id="kpi-fuel-npr" class="text-lg font-semibold text-white">NPR 0.0</div>
-            <div id="kpi-fuel-liters" class="text-[11px] text-[#8b94a3]">0.000 L saved</div>
-          </div>
-        </div>
-
-        <div class="panel col-span-2 rounded-lg p-3.5 lg:col-span-1">
-          <div class="flex items-center justify-between text-[11px] text-[#8b94a3]">
-            <span>Idle CO₂ Avoided</span>
-            <span id="kpi-co2-badge" class="font-mono tabular font-medium text-emerald-400">--%</span>
-          </div>
-          <div class="mt-2 font-mono tabular">
-            <div id="kpi-co2-kg" class="text-lg font-semibold text-emerald-400">0 g</div>
-            <div id="kpi-sim-clock" class="text-[11px] text-[#8b94a3]">00:00</div>
-          </div>
-        </div>
-      </div>
-
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div class="panel overflow-hidden rounded-lg">
-          <div class="flex items-center justify-between gap-2 border-b border-[#242a33] px-4 py-2.5">
+          <div class="flex items-center justify-between gap-2 border-b border-[#252932] px-4 py-2.5">
             <div>
               <div class="text-[13px] font-semibold text-white">Fixed-Timing Controller</div>
-              <div id="fixed-timing-readout" class="font-mono text-[11px] text-[#8b94a3]">30s Green · 3s Yellow · 1s All-Red</div>
+              <div id="fixed-timing-readout" class="font-mono text-[11px] text-[#8c93a0]">Static 30s Green · 3s Yellow · 1s All-Red</div>
             </div>
             <div class="flex items-center gap-2 font-mono tabular text-xs">
-              <span id="fixed-phase-pill" class="subpanel rounded px-2 py-0.5 text-[#e6e9ef]">NS GREEN 30s</span>
-              <span id="fixed-queue-pill" class="subpanel rounded px-2 py-0.5 text-red-400">Q: 0</span>
+              <span id="fixed-phase-pill" class="subpanel rounded px-2 py-0.5 text-[#eceef2]">NS GREEN 30s</span>
             </div>
           </div>
-          <div class="flex items-center justify-center bg-[#0d1015] p-3">
+          <div class="flex items-center justify-center bg-[#0e1014] p-3">
             <canvas id="canvas-fixed" class="canvas-frame rounded"></canvas>
           </div>
         </div>
 
         <div class="panel overflow-hidden rounded-lg">
-          <div class="flex items-center justify-between gap-2 border-b border-[#242a33] px-4 py-2.5">
+          <div class="flex items-center justify-between gap-2 border-b border-[#252932] px-4 py-2.5">
             <div>
               <div class="flex items-center gap-2">
                 <span id="adaptive-status-dot" class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
                 <span class="text-[13px] font-semibold text-white">Smart Adaptive Controller</span>
               </div>
-              <div id="adaptive-formula-readout" class="font-mono text-[11px] text-[#8b94a3]">T_green = clip(10 + 1.8 × PCU, 10, 60)</div>
+              <div id="adaptive-formula-readout" class="font-mono text-[11px] text-[#8c93a0]">Dynamic PCU-weighted signal timing</div>
             </div>
             <div class="flex items-center gap-2 font-mono tabular text-xs">
               <span id="adaptive-phase-pill" class="subpanel rounded px-2 py-0.5 text-emerald-400">NS GREEN 18s</span>
-              <span id="adaptive-queue-pill" class="subpanel rounded px-2 py-0.5 text-[#e6e9ef]">Q: 0</span>
             </div>
           </div>
-          <div class="flex items-center justify-center bg-[#0d1015] p-3">
+          <div class="flex items-center justify-center bg-[#0e1014] p-3">
             <canvas id="canvas-adaptive" class="canvas-frame rounded"></canvas>
           </div>
         </div>
       </div>
 
-      <div class="panel flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-2 text-[11px] text-[#8b94a3]">
+      <div class="panel flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-2 text-[11px] text-[#8c93a0]">
         <div class="flex flex-wrap items-center gap-4">
-          <span class="flex items-center gap-1.5"><span class="inline-block h-2 w-3.5 rounded-xs bg-[#60a5fa]"></span> Bike (0.5 PCU)</span>
-          <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-4 rounded-xs bg-[#d1d5db]"></span> Car (1.0 PCU)</span>
-          <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-6 rounded-xs bg-[#eab308]"></span> Bus (2.5 PCU)</span>
-          <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-5 rounded-xs bg-[#ef4444]"></span> Truck (2.5 PCU)</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block h-2 w-3.5 rounded-xs bg-[#60a5fa]"></span> Bike</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-4 rounded-xs bg-[#d1d5db]"></span> Car</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-6 rounded-xs bg-[#eab308]"></span> Bus</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-5 rounded-xs bg-[#ef4444]"></span> Truck</span>
           <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-4 rounded-xs border border-red-500 bg-white"></span> Ambulance</span>
         </div>
-        <span class="font-mono">Identical road &amp; seeded arrival stream · Only signal timings differ</span>
-      </div>
-
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div class="panel rounded-lg p-4">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-white">Average Wait Time (s)</span>
-            <span class="font-mono text-[11px] text-[#8b94a3]">Fixed vs. Smart</span>
-          </div>
-          <div class="mt-2.5 h-[175px]">
-            <canvas id="chart-sim-wait"></canvas>
-          </div>
-        </div>
-
-        <div class="panel rounded-lg p-4">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-white">Cumulative Idle CO₂ Emissions (g)</span>
-            <span class="font-mono text-[11px] text-[#8b94a3]">Fixed vs. Smart</span>
-          </div>
-          <div class="mt-2.5 h-[175px]">
-            <canvas id="chart-sim-co2"></canvas>
-          </div>
-        </div>
+        <button type="button" onclick="window.switchCommandTab('analytics')" class="font-mono text-[11px] text-[#eceef2] hover:underline">
+          View live A/B statistics in Analytics →
+        </button>
       </div>
     </section>
 
@@ -366,17 +275,17 @@
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
 
         <div class="panel rounded-lg p-4 lg:col-span-5">
-          <div class="flex items-center justify-between border-b border-[#242a33] pb-3">
+          <div class="flex items-center justify-between border-b border-[#252932] pb-3">
             <div>
               <h2 class="text-sm font-semibold text-white">CCTV Video Processing</h2>
-              <p class="text-xs text-[#8b94a3]">YOLO detection, DeepSORT tracking, ROI zones, speed &amp; PCU</p>
+              <p class="text-xs text-[#8c93a0]">YOLO detection, DeepSORT tracking, ROI zones, speed &amp; PCU</p>
             </div>
-            <span id="cv-dep-badge" class="font-mono text-[11px] text-[#8b94a3]">Checking...</span>
+            <span id="cv-dep-badge" class="font-mono text-[11px] text-[#8c93a0]">Checking...</span>
           </div>
 
           <form id="cv-upload-form" class="mt-4 space-y-3.5">
             <div>
-              <label class="block text-[11px] font-medium text-[#8b94a3]">Video in uploads/</label>
+              <label class="block text-[11px] font-medium text-[#8c93a0]">Video in uploads/</label>
               <div class="mt-1 flex gap-2">
                 <select id="cv-existing-select" class="subpanel w-full rounded-md px-2.5 py-2 text-xs text-white focus:border-[#4b5563] focus:outline-none">
                   <option value="">-- Select from uploads/ or upload below --</option>
@@ -385,9 +294,9 @@
               </div>
             </div>
 
-            <label class="flex cursor-pointer items-center justify-between rounded-md border border-dashed border-[#343d4b] bg-[#0e1116] px-3 py-2.5 text-xs text-[#c9d1dc] hover:border-[#6b7280]">
+            <label class="flex cursor-pointer items-center justify-between rounded-md border border-dashed border-[#373d49] bg-[#0e1014] px-3 py-2.5 text-xs text-[#c8cdd6] hover:border-[#6d7482]">
               <span id="cv-file-name">Or upload a new .mp4 file</span>
-              <span class="font-mono text-[11px] text-[#8b94a3]">Browse</span>
+              <span class="font-mono text-[11px] text-[#8c93a0]">Browse</span>
               <input id="cv-file-input" type="file" accept=".mp4,.mov,.avi,.mkv,.webm" class="hidden" />
             </label>
 
@@ -395,7 +304,7 @@
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div class="text-xs font-medium text-white">Frame 1 — 4-Point ROI Selector</div>
-                  <div id="roi-picker-status" class="text-[11px] text-[#8b94a3]">Pick a video to click 4 road points (1 or more ways).</div>
+                  <div id="roi-picker-status" class="text-[11px] text-[#8c93a0]">Pick a video to click 4 road points (1 or more ways).</div>
                 </div>
                 <div class="flex gap-1.5">
                   <button type="button" id="btn-roi-undo" class="ctrl-btn rounded px-2 py-1 text-[11px]">Undo</button>
@@ -403,21 +312,21 @@
                   <button type="button" id="btn-roi-clear" class="ctrl-btn rounded px-2 py-1 text-[11px]">Clear</button>
                 </div>
               </div>
-              <div class="overflow-hidden rounded border border-[#242a33] bg-black">
+              <div class="overflow-hidden rounded border border-[#252932] bg-black">
                 <canvas id="roi-picker-canvas" class="hidden w-full cursor-crosshair block"></canvas>
-                <div id="roi-picker-placeholder" class="flex h-40 items-center justify-center px-4 text-center text-xs text-[#6b7280]">
+                <div id="roi-picker-placeholder" class="flex h-40 items-center justify-center px-4 text-center text-xs text-[#6d7482]">
                   Select video.mp4 or video2.mp4 above to load frame 1.
                 </div>
               </div>
-              <label class="flex cursor-pointer items-center gap-2 text-xs text-[#c9d1dc] select-none">
-                <input id="cv-roi-only" type="checkbox" checked class="h-3.5 w-3.5 rounded border-[#343d4b] bg-[#0b0d10]" />
+              <label class="flex cursor-pointer items-center gap-2 text-xs text-[#c8cdd6] select-none">
+                <input id="cv-roi-only" type="checkbox" checked class="h-3.5 w-3.5 rounded border-[#373d49] bg-[#0c0d0f]" />
                 <span>Track only inside selected zone(s)</span>
               </label>
             </div>
 
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="block text-[11px] text-[#8b94a3]">Model</label>
+                <label class="block text-[11px] text-[#8c93a0]">Model</label>
                 <select id="cv-model" class="subpanel mt-1 w-full rounded-md px-2.5 py-1.5 text-xs text-white">
                   <option value="yolo11s.pt" selected>yolo11s.pt (Higher Accuracy)</option>
                   <option value="yolo11n.pt">yolo11n.pt (Fastest)</option>
@@ -425,7 +334,7 @@
                 </select>
               </div>
               <div>
-                <label class="block text-[11px] text-[#8b94a3]">Frame Skip</label>
+                <label class="block text-[11px] text-[#8c93a0]">Frame Skip</label>
                 <select id="cv-frame-skip" class="subpanel mt-1 w-full rounded-md px-2.5 py-1.5 text-xs text-white">
                   <option value="1" selected>1 (Every Frame)</option>
                   <option value="2">2 (2x Faster)</option>
@@ -434,7 +343,7 @@
                 </select>
               </div>
               <div>
-                <label class="block text-[11px] text-[#8b94a3]">Resize Width</label>
+                <label class="block text-[11px] text-[#8c93a0]">Resize Width</label>
                 <select id="cv-resize" class="subpanel mt-1 w-full rounded-md px-2.5 py-1.5 text-xs text-white">
                   <option value="640">640 px</option>
                   <option value="960" selected>960 px</option>
@@ -443,20 +352,20 @@
                 </select>
               </div>
               <div>
-                <label class="block text-[11px] text-[#8b94a3]">Meters / Pixel</label>
+                <label class="block text-[11px] text-[#8c93a0]">Meters / Pixel</label>
                 <input id="cv-mpp" type="number" step="0.005" min="0.01" max="0.5" value="0.055" class="subpanel mt-1 w-full rounded-md px-2.5 py-1.5 font-mono text-xs text-white" />
               </div>
             </div>
 
             <div>
               <div class="flex items-center justify-between">
-                <label class="text-[11px] text-[#8b94a3]">ROI JSON</label>
+                <label class="text-[11px] text-[#8c93a0]">ROI JSON</label>
                 <button type="button" id="btn-reset-roi" class="text-[11px] text-[#9ca3af] hover:text-white">Default 2-Way</button>
               </div>
               <textarea id="cv-roi-json" rows="3" class="subpanel mt-1 w-full rounded-md p-2 font-mono text-[11px] text-[#d1d5db] focus:border-[#4b5563] focus:outline-none"></textarea>
             </div>
 
-            <button id="btn-cv-submit" type="submit" class="w-full rounded-md bg-[#e6e9ef] px-4 py-2 text-xs font-semibold text-[#0b0d10] hover:bg-white disabled:opacity-50">
+            <button id="btn-cv-submit" type="submit" class="w-full rounded-md bg-[#f4f4f5] px-4 py-2 text-xs font-semibold text-[#0c0d0f] hover:bg-white disabled:opacity-50">
               Process Video
             </button>
           </form>
@@ -466,16 +375,16 @@
               <span id="cv-progress-msg" class="text-[#d1d5db]">Starting...</span>
               <span id="cv-progress-pct" class="font-mono tabular text-white">0%</span>
             </div>
-            <div class="mt-2 h-1.5 w-full overflow-hidden rounded bg-[#242a33]">
-              <div id="cv-progress-bar" class="h-full bg-[#e6e9ef] transition-all duration-300" style="width: 0%"></div>
+            <div class="mt-2 h-1.5 w-full overflow-hidden rounded bg-[#252932]">
+              <div id="cv-progress-bar" class="h-full bg-[#f4f4f5] transition-all duration-300" style="width: 0%"></div>
             </div>
           </div>
 
           <div id="cv-error-box" class="mt-3.5 hidden rounded-md border border-red-500/40 bg-red-950/30 p-3 text-xs text-red-300"></div>
 
           <div class="subpanel mt-3.5 rounded-md p-2.5">
-            <div class="text-[10px] uppercase tracking-wider text-[#6b7280]">CLI</div>
-            <code class="mt-1 block overflow-x-auto font-mono text-[11px] text-[#c9d1dc]">
+            <div class="text-[10px] uppercase tracking-wider text-[#6d7482]">CLI</div>
+            <code class="mt-1 block overflow-x-auto font-mono text-[11px] text-[#c8cdd6]">
               python cv_pipeline/process_video.py --input uploads/video.mp4 --select-roi
             </code>
           </div>
@@ -483,19 +392,19 @@
 
         <div class="space-y-4 lg:col-span-7">
           <div class="panel rounded-lg p-4">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#242a33] pb-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#252932] pb-3">
               <div>
                 <h2 class="text-sm font-semibold text-white">Annotated Output</h2>
-                <p id="cv-video-subtitle" class="text-xs text-[#8b94a3]">Process a video to review annotated playback and telemetry.</p>
+                <p id="cv-video-subtitle" class="text-xs text-[#8c93a0]">Process a video to review annotated playback and telemetry.</p>
               </div>
               <button id="btn-open-video-analytics" class="ctrl-btn hidden rounded-md px-3 py-1.5 text-xs font-medium">
                 Open Analytics →
               </button>
             </div>
 
-            <div class="mt-3.5 overflow-hidden rounded border border-[#242a33] bg-black">
+            <div class="mt-3.5 overflow-hidden rounded border border-[#252932] bg-black">
               <video id="cv-video-player" controls playsinline class="hidden max-h-[420px] w-full bg-black"></video>
-              <div id="cv-video-empty" class="flex h-60 flex-col items-center justify-center p-6 text-center text-[#6b7280]">
+              <div id="cv-video-empty" class="flex h-60 flex-col items-center justify-center p-6 text-center text-[#6d7482]">
                 <p class="text-xs font-medium text-[#9ca3af]">No processed video loaded</p>
                 <p class="mt-1 text-xs">Select a video on the left or run the CLI script.</p>
               </div>
@@ -503,19 +412,19 @@
 
             <div id="cv-summary-grid" class="mt-3.5 hidden grid-cols-2 gap-3 sm:grid-cols-4">
               <div class="subpanel rounded-md p-3">
-                <div class="text-[10px] uppercase text-[#8b94a3]">Unique Vehicles</div>
+                <div class="text-[10px] uppercase text-[#8c93a0]">Unique Vehicles</div>
                 <div id="cv-stat-total" class="mt-1 font-mono tabular text-base font-semibold text-white">0</div>
               </div>
               <div class="subpanel rounded-md p-3">
-                <div class="text-[10px] uppercase text-[#8b94a3]">Avg / Peak PCU</div>
+                <div class="text-[10px] uppercase text-[#8c93a0]">Avg / Peak PCU</div>
                 <div id="cv-stat-pcu" class="mt-1 font-mono tabular text-base font-semibold text-white">0 / 0</div>
               </div>
               <div class="subpanel rounded-md p-3">
-                <div class="text-[10px] uppercase text-[#8b94a3]">Avg Speed</div>
+                <div class="text-[10px] uppercase text-[#8c93a0]">Avg Speed</div>
                 <div id="cv-stat-speed" class="mt-1 font-mono tabular text-base font-semibold text-white">0 km/h</div>
               </div>
               <div class="subpanel rounded-md p-3">
-                <div class="text-[10px] uppercase text-[#8b94a3]">Codec / Time</div>
+                <div class="text-[10px] uppercase text-[#8c93a0]">Codec / Time</div>
                 <div id="cv-stat-meta" class="mt-1 font-mono text-xs text-[#d1d5db]">--</div>
               </div>
             </div>
@@ -525,12 +434,12 @@
 
           <div id="cv-telemetry-card" class="panel hidden rounded-lg p-4">
             <div class="flex items-center justify-between">
-              <h3 class="text-xs font-semibold text-white">Per-Second Telemetry (<span class="font-mono text-[#8b94a3]">data/telemetry.csv</span>)</h3>
+              <h3 class="text-xs font-semibold text-white">Per-Second Telemetry (<span class="font-mono text-[#8c93a0]">data/telemetry.csv</span>)</h3>
               <a href="/api/telemetry/download?source=video" class="text-xs text-[#9ca3af] hover:text-white">Download CSV</a>
             </div>
-            <div class="mt-3 max-h-56 overflow-auto rounded border border-[#242a33]">
+            <div class="mt-3 max-h-56 overflow-auto rounded border border-[#252932]">
               <table class="w-full text-left font-mono tabular text-[11px]">
-                <thead class="sticky top-0 bg-[#171b22] text-[#8b94a3]">
+                <thead class="sticky top-0 bg-[#1b1e24] text-[#8c93a0]">
                   <tr>
                     <th class="px-3 py-2 font-medium">Sec</th>
                     <th class="px-3 py-2 font-medium">Zone</th>
@@ -542,7 +451,7 @@
                     <th class="px-3 py-2 font-medium">Speed</th>
                   </tr>
                 </thead>
-                <tbody id="cv-telemetry-tbody" class="divide-y divide-[#242a33] bg-[#0e1116] text-[#d1d5db]"></tbody>
+                <tbody id="cv-telemetry-tbody" class="divide-y divide-[#252932] bg-[#0e1014] text-[#d1d5db]"></tbody>
               </table>
             </div>
           </div>
@@ -550,20 +459,22 @@
       </div>
     </section>
 
-    <section id="tab-analytics" class="hidden space-y-4">
-      <div class="panel flex flex-wrap items-center justify-between gap-3 rounded-lg p-4">
+    <section id="tab-analytics" class="hidden space-y-6">
+
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-[#252932] pb-4">
         <div>
-          <h2 id="analytics-title" class="text-sm font-semibold text-white">Kathmandu 24-Hour Sample (Koteshwor / Balkhu)</h2>
-          <p class="text-xs text-[#8b94a3]">Volume, speed drop-off, fleet share, and projected intersection savings</p>
+          <div class="font-mono text-[11px] uppercase tracking-wider text-[#8c93a0]">Urban Mobility &amp; National Impact Assessment</div>
+          <h2 id="analytics-title" class="mt-1 text-xl font-semibold tracking-tight text-white">Kathmandu 24-Hour Sample (Koteshwor / Balkhu)</h2>
+          <p class="mt-1 text-xs text-[#8c93a0]">Measured wait reduction, tailpipe emission cuts, signal schedules, and zero-digging Nepal deployment roadmap</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
           <div class="subpanel flex rounded-md p-0.5">
-            <button id="btn-src-sample" data-source="sample" class="analytics-src-btn ctrl-btn active rounded px-3 py-1 text-xs font-medium border-0">
-              24-Hour Sample
+            <button id="btn-src-sample" data-source="sample" class="analytics-src-btn ctrl-btn active rounded px-3 py-1.5 text-xs font-medium border-0">
+              24-Hour Kathmandu Sample
             </button>
-            <button id="btn-src-video" data-source="video" class="analytics-src-btn ctrl-btn rounded px-3 py-1 text-xs font-medium border-0">
-              Latest CCTV Telemetry
+            <button id="btn-src-video" data-source="video" class="analytics-src-btn ctrl-btn rounded px-3 py-1.5 text-xs font-medium border-0">
+              Latest Processed CCTV Video
             </button>
           </div>
           <a id="btn-download-csv" href="/api/telemetry/download?source=sample" class="ctrl-btn rounded-md px-3 py-1.5 text-xs font-medium">
@@ -574,59 +485,149 @@
 
       <div id="analytics-empty" class="panel hidden rounded-lg p-10 text-center">
         <p class="text-sm font-semibold text-white">No CCTV video telemetry found</p>
-        <p class="mx-auto mt-1 max-w-md text-xs text-[#8b94a3]">
+        <p class="mx-auto mt-1 max-w-md text-xs text-[#8c93a0]">
           Process a video in the Video Pipeline tab or run <code class="font-mono text-[#d1d5db]">cv_pipeline/process_video.py</code>.
         </p>
         <div class="mt-4 flex justify-center gap-2">
-          <button id="btn-jump-cv" class="rounded-md bg-[#e6e9ef] px-3.5 py-1.5 text-xs font-semibold text-[#0b0d10]">Open Video Pipeline</button>
+          <button id="btn-jump-cv" class="rounded-md bg-[#f4f4f5] px-3.5 py-1.5 text-xs font-semibold text-[#0c0d0f]">Open Video Pipeline</button>
           <button id="btn-back-sample" class="ctrl-btn rounded-md px-3.5 py-1.5 text-xs font-medium">Load 24h Sample</button>
         </div>
       </div>
 
-      <div id="analytics-content" class="space-y-4">
-        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div id="analytics-content" class="space-y-6">
+
+        <div class="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
           <div class="panel rounded-lg p-4">
-            <div class="text-[11px] text-[#8b94a3]">Average Wait Time Reduction</div>
-            <div id="an-pct-wait" class="mt-1 font-mono tabular text-2xl font-semibold text-emerald-400">-0.0%</div>
-            <div id="an-pct-wait-sub" class="mt-0.5 font-mono text-[11px] text-[#6b7280]">44s → --s per vehicle</div>
+            <div class="text-[11px] font-medium text-[#8c93a0]">Average Wait Time Reduction</div>
+            <div id="an-pct-wait" class="mt-2 font-mono tabular text-3xl font-semibold tracking-tight text-emerald-400">-0.0%</div>
+            <div id="an-pct-wait-sub" class="mt-1 font-mono text-[11px] text-[#8c93a0]">44s → --s per vehicle</div>
           </div>
           <div class="panel rounded-lg p-4">
-            <div class="text-[11px] text-[#8b94a3]">Idle CO₂ Emissions Reduction</div>
-            <div id="an-pct-co2" class="mt-1 font-mono tabular text-2xl font-semibold text-emerald-400">-0.0%</div>
-            <div id="an-pct-co2-sub" class="mt-0.5 font-mono text-[11px] text-[#6b7280]">-- kg CO₂ avoided/day</div>
+            <div class="text-[11px] font-medium text-[#8c93a0]">Vehicle CO₂ Emissions Reduction</div>
+            <div id="an-pct-co2" class="mt-2 font-mono tabular text-3xl font-semibold tracking-tight text-emerald-400">-0.0%</div>
+            <div id="an-pct-co2-sub" class="mt-1 font-mono text-[11px] text-[#8c93a0]">-- kg CO₂ avoided/day</div>
           </div>
           <div class="panel rounded-lg p-4">
-            <div class="text-[11px] text-[#8b94a3]">Idle Fuel Burn Reduction</div>
-            <div id="an-pct-fuel" class="mt-1 font-mono tabular text-2xl font-semibold text-white">-0.0%</div>
-            <div id="an-pct-fuel-sub" class="mt-0.5 font-mono text-[11px] text-[#6b7280]">NPR -- saved/day</div>
+            <div class="text-[11px] font-medium text-[#8c93a0]">Idle Fuel Burn Reduction</div>
+            <div id="an-pct-fuel" class="mt-2 font-mono tabular text-3xl font-semibold tracking-tight text-white">-0.0%</div>
+            <div id="an-pct-fuel-sub" class="mt-1 font-mono text-[11px] text-[#8c93a0]">NPR -- saved/day</div>
           </div>
           <div class="panel rounded-lg p-4">
-            <div class="text-[11px] text-[#8b94a3]">Intersection Throughput Gain</div>
-            <div id="an-pct-throughput" class="mt-1 font-mono tabular text-2xl font-semibold text-white">+0.0%</div>
-            <div id="an-pct-throughput-sub" class="mt-0.5 font-mono text-[11px] text-[#6b7280]">Higher green utilization</div>
+            <div class="text-[11px] font-medium text-[#8c93a0]">Intersection Throughput Gain</div>
+            <div id="an-pct-throughput" class="mt-2 font-mono tabular text-3xl font-semibold tracking-tight text-white">+0.0%</div>
+            <div id="an-pct-throughput-sub" class="mt-1 font-mono text-[11px] text-[#8c93a0]">More vehicles cleared/cycle</div>
+          </div>
+        </div>
+
+        <div class="panel rounded-lg p-5">
+          <div class="flex flex-wrap items-center justify-between gap-4 border-b border-[#252932] pb-4">
+            <div>
+              <div class="font-mono text-[11px] uppercase tracking-wider text-[#8c93a0]">National Scale Impact Model</div>
+              <h3 class="mt-0.5 text-base font-semibold text-white">What This Retrofit Delivers Across Nepal</h3>
+              <p id="impact-subtitle" class="mt-0.5 text-xs text-[#8c93a0]">1 retrofitted intersection using existing CCTV poles — zero road excavation</p>
+            </div>
+
+            <div class="subpanel flex flex-wrap rounded-md p-0.5 font-mono text-[11px]">
+              <button data-scale="1" class="impact-scale-btn ctrl-btn active rounded px-2.5 py-1.5 border-0">1 Chowk</button>
+              <button data-scale="10" class="impact-scale-btn ctrl-btn rounded px-2.5 py-1.5 border-0">10 Core Chowks</button>
+              <button data-scale="25" class="impact-scale-btn ctrl-btn rounded px-2.5 py-1.5 border-0">25 Valley Ring Rd</button>
+              <button data-scale="50" class="impact-scale-btn ctrl-btn rounded px-2.5 py-1.5 border-0">50 Nepal Cities</button>
+            </div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="subpanel rounded-md p-4">
+              <div class="text-[11px] text-[#8c93a0]">Commuter Time Reclaimed</div>
+              <div id="impact-annual-hours" class="mt-1.5 font-mono tabular text-2xl font-semibold text-white">0 hrs</div>
+              <div class="text-[11px] text-[#8c93a0]">per year (<span id="impact-daily-hours" class="font-mono text-[#d1d5db]">0 hrs/day</span>)</div>
+              <div class="mt-2.5 border-t border-[#252932] pt-2 font-mono text-[11px] text-emerald-400">
+                ≈ <span id="impact-work-years">0</span> full work-years returned
+              </div>
+            </div>
+
+            <div class="subpanel rounded-md p-4">
+              <div class="text-[11px] text-[#8c93a0]">Fuel Import Bill Saved</div>
+              <div id="impact-annual-npr" class="mt-1.5 font-mono tabular text-2xl font-semibold text-white">NPR 0</div>
+              <div class="text-[11px] text-[#8c93a0]">per year (<span id="impact-daily-npr" class="font-mono text-[#d1d5db]">NPR 0/day</span>)</div>
+              <div class="mt-2.5 border-t border-[#252932] pt-2 font-mono text-[11px] text-[#c8cdd6]">
+                <span id="impact-daily-liters">0 L/day</span> · <span id="impact-annual-liters">0 L/yr</span> less NOC import
+              </div>
+            </div>
+
+            <div class="subpanel rounded-md p-4">
+              <div class="text-[11px] text-[#8c93a0]">Tailpipe CO₂ Avoided</div>
+              <div id="impact-annual-co2" class="mt-1.5 font-mono tabular text-2xl font-semibold text-emerald-400">0 t</div>
+              <div class="text-[11px] text-[#8c93a0]">tonnes/yr (<span id="impact-daily-co2" class="font-mono text-[#d1d5db]">0 kg/day</span>)</div>
+              <div class="mt-2.5 border-t border-[#252932] pt-2 font-mono text-[11px] text-emerald-400">
+                ≈ <span id="impact-trees">0</span> mature trees / yr
+              </div>
+            </div>
+
+            <div class="subpanel rounded-md p-4">
+              <div class="text-[11px] text-[#8c93a0]">Road Sensor CAPEX Avoided</div>
+              <div id="impact-capex" class="mt-1.5 font-mono tabular text-2xl font-semibold text-white">NPR 0</div>
+              <div class="text-[11px] text-[#8c93a0]">vs. inductive ground-loop digging</div>
+              <div class="mt-2.5 border-t border-[#252932] pt-2 font-mono text-[11px] text-[#c8cdd6]">
+                Deploys on existing CCTV poles
+              </div>
+            </div>
+          </div>
+
+          <div id="an-zones-strip" class="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2"></div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div class="panel rounded-lg p-4 lg:col-span-7">
+            <div class="border-b border-[#252932] pb-2.5">
+              <h3 class="text-xs font-semibold text-white">Current Kathmandu Baseline vs. CCTV Software Retrofit</h3>
+              <p class="text-[11px] text-[#8c93a0]">Direct operational comparison at a major Kathmandu intersection</p>
+            </div>
+            <div class="mt-3 overflow-x-auto rounded border border-[#252932]">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-[#1b1e24] font-mono text-[10px] uppercase text-[#8c93a0]">
+                  <tr>
+                    <th class="px-3 py-2 font-medium">Metric</th>
+                    <th class="px-3 py-2 font-medium">Current (Fixed)</th>
+                    <th class="px-3 py-2 font-medium">With Retrofit</th>
+                    <th class="px-3 py-2 text-right font-medium">Impact</th>
+                  </tr>
+                </thead>
+                <tbody id="an-current-vs-tbody" class="divide-y divide-[#252932] bg-[#0e1014] font-mono tabular text-[11px]"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel rounded-lg p-4 lg:col-span-5">
+            <div class="border-b border-[#252932] pb-2.5">
+              <h3 class="text-xs font-semibold text-white">Delay Reduction by Time Period</h3>
+              <p class="text-[11px] text-[#8c93a0]">Fixed 30s wait vs. Smart Adaptive wait across the day</p>
+            </div>
+            <div class="mt-3 h-[245px]">
+              <canvas id="chart-period-delay"></canvas>
+            </div>
           </div>
         </div>
 
         <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div class="panel rounded-lg p-3.5">
-            <div class="text-[11px] text-[#8b94a3]">Peak Window</div>
+            <div class="text-[11px] text-[#8c93a0]">Peak Congestion Window</div>
             <div id="an-kpi-peak-window" class="mt-1 font-mono tabular text-lg font-semibold text-white">17:00</div>
-            <div id="an-kpi-peak-sub" class="mt-0.5 text-[11px] text-[#6b7280]">Highest PCU demand</div>
+            <div id="an-kpi-peak-sub" class="mt-0.5 text-[11px] text-[#6d7482]">Highest PCU demand</div>
           </div>
           <div class="panel rounded-lg p-3.5">
-            <div class="text-[11px] text-[#8b94a3]">Peak PCU Load</div>
+            <div class="text-[11px] text-[#8c93a0]">Peak PCU Load</div>
             <div id="an-kpi-peak-pcu" class="mt-1 font-mono tabular text-lg font-semibold text-white">0.0</div>
-            <div class="mt-0.5 text-[11px] text-[#6b7280]">Weighted PCU units</div>
+            <div class="mt-0.5 text-[11px] text-[#6d7482]">Weighted Nepali PCU units</div>
           </div>
           <div class="panel rounded-lg p-3.5">
-            <div class="text-[11px] text-[#8b94a3]">Two-Wheeler Share</div>
+            <div class="text-[11px] text-[#8c93a0]">Two-Wheeler Share</div>
             <div id="an-kpi-bike-share" class="mt-1 font-mono tabular text-lg font-semibold text-white">70.0%</div>
-            <div class="mt-0.5 text-[11px] text-[#6b7280]">Motorcycles &amp; scooters</div>
+            <div id="an-kpi-heavy-pcu" class="mt-0.5 text-[11px] text-[#6d7482]">Heavy PCU load: --%</div>
           </div>
           <div class="panel rounded-lg p-3.5">
-            <div class="text-[11px] text-[#8b94a3]">Peak Avg Speed</div>
+            <div class="text-[11px] text-[#8c93a0]">Peak-Hour Speed</div>
             <div id="an-kpi-peak-speed" class="mt-1 font-mono tabular text-lg font-semibold text-white">12.0 km/h</div>
-            <div id="an-kpi-overall-speed" class="mt-0.5 text-[11px] text-[#6b7280]">Overall avg: -- km/h</div>
+            <div id="an-kpi-overall-speed" class="mt-0.5 text-[11px] text-[#6d7482]">Overall avg: -- km/h</div>
           </div>
         </div>
 
@@ -634,20 +635,20 @@
           <div class="panel rounded-lg p-4 lg:col-span-8">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 class="text-xs font-semibold text-white">Vehicle Volume &amp; Peak Congestion</h3>
-                <p class="text-[11px] text-[#8b94a3]">Vehicle count vs. PCU load across time</p>
+                <h3 class="text-xs font-semibold text-white">Hourly Vehicle Volume &amp; PCU Congestion Curve</h3>
+                <p class="text-[11px] text-[#8c93a0]">Total vehicle count vs. weighted PCU load across time windows</p>
               </div>
               <div id="an-peak-badges" class="flex flex-wrap gap-1.5"></div>
             </div>
-            <div class="mt-3 h-[280px]">
+            <div class="mt-3 h-[270px]">
               <canvas id="chart-volume"></canvas>
             </div>
           </div>
 
           <div class="panel rounded-lg p-4 lg:col-span-4">
-            <h3 class="text-xs font-semibold text-white">Vehicle Class Share</h3>
-            <p class="text-[11px] text-[#8b94a3]">Fleet composition</p>
-            <div class="relative mt-3 flex h-[225px] items-center justify-center">
+            <h3 class="text-xs font-semibold text-white">Fleet Count vs. PCU Road Load</h3>
+            <p class="text-[11px] text-[#8c93a0]">Why two-wheelers dominate count while buses/trucks carry heavy PCU</p>
+            <div class="relative mt-3 flex h-[210px] items-center justify-center">
               <canvas id="chart-classes"></canvas>
             </div>
             <div id="an-class-legend" class="mt-2 grid grid-cols-2 gap-1.5 font-mono tabular text-[11px]"></div>
@@ -657,90 +658,161 @@
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div class="panel rounded-lg p-4 lg:col-span-6">
             <h3 class="text-xs font-semibold text-white">Road Speed vs. Traffic Density (PCU)</h3>
-            <p class="text-[11px] text-[#8b94a3]">Observed speed drop under higher PCU load</p>
-            <div class="mt-3 h-[280px]">
+            <p class="text-[11px] text-[#8c93a0]">Congestion speed drop-off curve as intersection PCU rises</p>
+            <div class="mt-3 h-[265px]">
               <canvas id="chart-speed-density"></canvas>
             </div>
           </div>
 
           <div class="panel rounded-lg p-4 lg:col-span-6">
-            <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#242a33] pb-3">
-              <div>
-                <h3 class="text-xs font-semibold text-white">Projected Daily &amp; Annual Impact</h3>
-                <p id="impact-subtitle" class="mt-0.5 text-[11px] text-[#8b94a3]">1 Intersection</p>
-              </div>
-              <div class="subpanel flex rounded-md p-0.5 font-mono text-[11px]">
-                <button data-scale="1" class="impact-scale-btn ctrl-btn active rounded px-2 py-1 border-0">1 Chowk</button>
-                <button data-scale="10" class="impact-scale-btn ctrl-btn rounded px-2 py-1 border-0">10 Chowks</button>
-                <button data-scale="20" class="impact-scale-btn ctrl-btn rounded px-2 py-1 border-0">20 Valley</button>
-              </div>
+            <div class="border-b border-[#252932] pb-2.5">
+              <h3 class="text-xs font-semibold text-white">Recommended Time-of-Day Signal Timing Plan</h3>
+              <p class="text-[11px] text-[#8c93a0]">Automated green splits (10s–60s guardrails) and projected wait drops</p>
             </div>
-
-            <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div class="subpanel rounded-md p-3">
-                <div class="text-[11px] text-[#8b94a3]">Commuter Hours Saved</div>
-                <div id="impact-daily-hours" class="mt-1.5 font-mono tabular text-lg font-semibold text-white">0 hrs</div>
-                <div class="text-[10px] text-[#6b7280]">per day</div>
-                <div class="mt-2 border-t border-[#242a33] pt-2 font-mono tabular text-xs text-[#d1d5db]">
-                  <span id="impact-annual-hours">0</span> hrs/yr
-                </div>
-              </div>
-
-              <div class="subpanel rounded-md p-3">
-                <div class="text-[11px] text-[#8b94a3]">Fuel Saved</div>
-                <div id="impact-daily-npr" class="mt-1.5 font-mono tabular text-lg font-semibold text-white">NPR 0</div>
-                <div id="impact-daily-liters" class="font-mono tabular text-[10px] text-[#6b7280]">0 L/day</div>
-                <div class="mt-2 border-t border-[#242a33] pt-2 font-mono tabular text-xs text-[#d1d5db]">
-                  <span id="impact-annual-npr">NPR 0</span>/yr
-                </div>
-              </div>
-
-              <div class="subpanel rounded-md p-3">
-                <div class="text-[11px] text-[#8b94a3]">CO₂ Avoided</div>
-                <div id="impact-daily-co2" class="mt-1.5 font-mono tabular text-lg font-semibold text-emerald-400">0 kg</div>
-                <div class="text-[10px] text-[#6b7280]">per day</div>
-                <div class="mt-2 border-t border-[#242a33] pt-2 font-mono tabular text-xs text-emerald-400">
-                  <span id="impact-annual-co2">0 t</span>/yr
-                </div>
-              </div>
-            </div>
-
-            <div id="an-zones-strip" class="mt-3.5 grid grid-cols-1 gap-2 sm:grid-cols-2"></div>
-
-            <p class="mt-3 text-[11px] text-[#6b7280]">
-              Assumptions: directional PCU delay model vs. 30s fixed timing; idle rates 0.18 / 0.70 / 1.50 L/hr; 170 NPR/L; 2.31 kg CO₂/L.
-            </p>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div class="panel rounded-lg p-4 lg:col-span-7">
-            <div class="border-b border-[#242a33] pb-2.5">
-              <h3 class="text-xs font-semibold text-white">What We Can Do With This Data</h3>
-              <p class="text-[11px] text-[#8b94a3]">Direct signal, emission, transit, and enforcement actions derived from observed telemetry</p>
-            </div>
-            <div id="an-actions-grid" class="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2"></div>
-          </div>
-
-          <div class="panel rounded-lg p-4 lg:col-span-5">
-            <div class="border-b border-[#242a33] pb-2.5">
-              <h3 class="text-xs font-semibold text-white">Recommended Time-of-Day Signal Plan</h3>
-              <p class="text-[11px] text-[#8b94a3]">Computed green phase splits per period (10s–60s guardrails)</p>
-            </div>
-            <div class="mt-3 overflow-x-auto rounded border border-[#242a33]">
+            <div class="mt-3 overflow-x-auto rounded border border-[#252932]">
               <table class="w-full text-left font-mono tabular text-[11px]">
-                <thead class="bg-[#171b22] text-[#8b94a3]">
+                <thead class="bg-[#1b1e24] text-[#8c93a0]">
                   <tr>
                     <th class="px-3 py-2 font-medium">Period</th>
                     <th class="px-3 py-2 font-medium">Speed</th>
+                    <th class="px-3 py-2 font-medium">Wait</th>
                     <th class="px-3 py-2 font-medium">Green Splits</th>
                   </tr>
                 </thead>
-                <tbody id="an-schedule-tbody" class="divide-y divide-[#242a33] bg-[#0e1116] text-[#d1d5db]"></tbody>
+                <tbody id="an-schedule-tbody" class="divide-y divide-[#252932] bg-[#0e1014] text-[#d1d5db]"></tbody>
               </table>
             </div>
           </div>
         </div>
+
+        <div class="panel rounded-lg p-5">
+          <div class="border-b border-[#252932] pb-3">
+            <div class="font-mono text-[11px] uppercase tracking-wider text-[#8c93a0]">Actionable Urban Intelligence</div>
+            <h3 class="mt-0.5 text-sm font-semibold text-white">What Kathmandu Traffic Police &amp; City Planners Can Do With This Data</h3>
+          </div>
+          <div id="an-actions-grid" class="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-2"></div>
+        </div>
+
+        <div class="panel rounded-lg p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#252932] pb-3">
+            <div>
+              <div class="font-mono text-[11px] uppercase tracking-wider text-[#8c93a0]">Live Simulation A/B Benchmark</div>
+              <h3 class="mt-0.5 text-sm font-semibold text-white">Fixed vs. Smart Controller Statistics (Current Simulation Run)</h3>
+            </div>
+            <span id="kpi-sim-clock" class="font-mono tabular text-xs text-[#8c93a0]">00:00 · 0 veh</span>
+          </div>
+
+          <div id="sim-emergency-result" class="mt-3 hidden rounded-md border border-red-500/30 bg-red-950/25 px-3 py-2 font-mono text-xs text-red-200"></div>
+
+          <div class="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <div class="subpanel rounded-md p-3.5">
+              <div class="flex items-center justify-between text-[11px] text-[#8c93a0]">
+                <span>Avg Wait Time</span>
+                <span id="kpi-wait-badge" class="font-mono tabular font-medium text-emerald-400">--%</span>
+              </div>
+              <div class="mt-2 flex items-baseline justify-between font-mono tabular">
+                <div>
+                  <div class="text-[10px] text-[#6d7482]">FIXED</div>
+                  <div id="kpi-wait-fixed" class="text-base font-semibold text-red-400">0.0s</div>
+                </div>
+                <div class="text-right">
+                  <div class="text-[10px] text-[#6d7482]">SMART</div>
+                  <div id="kpi-wait-adaptive" class="text-base font-semibold text-emerald-400">0.0s</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="subpanel rounded-md p-3.5">
+              <div class="flex items-center justify-between text-[11px] text-[#8c93a0]">
+                <span>Max Queue</span>
+                <span id="kpi-queue-badge" class="font-mono tabular text-[11px] text-[#6d7482]">--%</span>
+              </div>
+              <div class="mt-2 flex items-baseline justify-between font-mono tabular">
+                <div>
+                  <div class="text-[10px] text-[#6d7482]">FIXED</div>
+                  <div id="kpi-queue-fixed" class="text-base font-semibold text-red-400">0</div>
+                </div>
+                <div class="text-right">
+                  <div class="text-[10px] text-[#6d7482]">SMART</div>
+                  <div id="kpi-queue-adaptive" class="text-base font-semibold text-emerald-400">0</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="subpanel rounded-md p-3.5">
+              <div class="flex items-center justify-between text-[11px] text-[#8c93a0]">
+                <span>Cleared</span>
+                <span id="kpi-cleared-badge" class="font-mono tabular text-[11px] text-emerald-400">+0%</span>
+              </div>
+              <div class="mt-2 flex items-baseline justify-between font-mono tabular">
+                <div>
+                  <div class="text-[10px] text-[#6d7482]">FIXED</div>
+                  <div id="kpi-cleared-fixed" class="text-base font-semibold text-[#c8cdd6]">0</div>
+                </div>
+                <div class="text-right">
+                  <div class="text-[10px] text-[#6d7482]">SMART</div>
+                  <div id="kpi-cleared-adaptive" class="text-base font-semibold text-white">0</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="subpanel rounded-md p-3.5">
+              <div class="flex items-center justify-between text-[11px] text-[#8c93a0]">
+                <span>Idle Fuel Saved</span>
+                <span id="kpi-fuel-badge" class="font-mono tabular font-medium text-emerald-400">--%</span>
+              </div>
+              <div class="mt-2 font-mono tabular">
+                <div id="kpi-fuel-npr" class="text-base font-semibold text-white">NPR 0.0</div>
+                <div id="kpi-fuel-liters" class="text-[11px] text-[#8c93a0]">0.000 L saved</div>
+              </div>
+            </div>
+
+            <div class="subpanel col-span-2 rounded-md p-3.5 lg:col-span-1">
+              <div class="flex items-center justify-between text-[11px] text-[#8c93a0]">
+                <span>Idle CO₂ Avoided</span>
+                <span id="kpi-co2-badge" class="font-mono tabular font-medium text-emerald-400">--%</span>
+              </div>
+              <div class="mt-2 font-mono tabular">
+                <div id="kpi-co2-kg" class="text-base font-semibold text-emerald-400">0 g</div>
+                <div class="text-[11px] text-[#8c93a0]">avoided idle</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div class="subpanel rounded-md p-3.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-white">Simulation Average Wait Time (s)</span>
+                <span class="font-mono text-[10px] text-[#8c93a0]">Fixed vs. Smart</span>
+              </div>
+              <div class="mt-2 h-[175px]">
+                <canvas id="chart-sim-wait"></canvas>
+              </div>
+            </div>
+
+            <div class="subpanel rounded-md p-3.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-white">Simulation Cumulative Idle CO₂ (g)</span>
+                <span class="font-mono text-[10px] text-[#8c93a0]">Fixed vs. Smart</span>
+              </div>
+              <div class="mt-2 h-[175px]">
+                <canvas id="chart-sim-co2"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel rounded-lg p-5">
+          <div class="border-b border-[#252932] pb-3">
+            <div class="font-mono text-[11px] uppercase tracking-wider text-[#8c93a0]">Implementation Plan</div>
+            <h3 class="mt-0.5 text-sm font-semibold text-white">3-Phase Zero-Digging Rollout Across Nepal</h3>
+          </div>
+          <div id="an-roadmap-grid" class="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-3"></div>
+          <p class="mt-4 border-t border-[#252932] pt-3 font-mono text-[10px] text-[#6d7482]">
+            Methodology: Directional PCU delay model vs. 30s fixed timing; Nepal idle rates (0.18 L/hr bike, 0.70 L/hr car, 1.50 L/hr bus/truck); 170 NPR/L fuel; 2.31 kg CO₂/L; 21 kg CO₂/tree/yr; NPR 55 Lakh estimated inductive-loop sensor CAPEX avoided per chowk.
+          </p>
+        </div>
+
       </div>
     </section>
 
@@ -764,8 +836,9 @@
         Object.entries(sections).forEach(([key, el]) => {
           el.classList.toggle('hidden', key !== target);
         });
-        if (target === 'analytics' && window.NepalAnalytics) {
-          window.NepalAnalytics.ensureLoaded();
+        if (target === 'analytics') {
+          if (window.NepalAnalytics) window.NepalAnalytics.ensureLoaded();
+          if (window.NepalSimSync) setTimeout(window.NepalSimSync, 40);
         }
         if (target === 'cv') {
           loadExistingUploads();
@@ -819,7 +892,7 @@
       const btnAddZone = document.getElementById('btn-roi-add-zone');
       const roiJsonInput = document.getElementById('cv-roi-json');
 
-      const ZONE_PALETTE = ['#60a5fa', '#34d399', '#f59e0b', '#e879f9'];
+      const ZONE_PALETTE = ['#60a5fa', '#10b981', '#f59e0b', '#e879f9'];
       let frameImage = null;
       let completedZones = [];
       let currentPoints = [];
@@ -887,10 +960,10 @@
           if (closed && label) {
             const minX = Math.min(...pts.map((p) => p[0] * w)) + 8;
             const minY = Math.max(24, Math.min(...pts.map((p) => p[1] * h)) + 22);
-            ctx.fillStyle = 'rgba(11, 13, 16, 0.86)';
+            ctx.fillStyle = 'rgba(12, 13, 15, 0.86)';
             ctx.fillRect(minX - 5, minY - 15, label.length * 8 + 14, 20);
             ctx.fillStyle = color;
-            ctx.font = `600 ${Math.max(12, Math.round(w / 64))}px "Inter", sans-serif`;
+            ctx.font = `600 ${Math.max(12, Math.round(w / 64))}px "Plus Jakarta Sans", sans-serif`;
             ctx.fillText(label, minX, minY);
           }
           ctx.restore();
@@ -1061,7 +1134,7 @@
               <span class="text-xs font-medium text-white">${zoneName}</span>
               <span class="font-mono text-[11px] font-medium text-emerald-400">Green ${z.recommended_green_sec}s</span>
             </div>
-            <div class="mt-1.5 flex gap-3 font-mono text-[11px] text-[#8b94a3]">
+            <div class="mt-1.5 flex gap-3 font-mono text-[11px] text-[#8c93a0]">
               <span>Veh: ${z.unique_vehicles}</span>
               <span>Avg PCU: ${z.avg_pcu_load}</span>
               <span>Peak: ${z.peak_pcu_load}</span>
@@ -1075,7 +1148,7 @@
         if (previewRows && previewRows.length > 0) {
           const tbody = document.getElementById('cv-telemetry-tbody');
           tbody.innerHTML = previewRows.map((r) => `
-            <tr class="hover:bg-[#171b22]">
+            <tr class="hover:bg-[#1b1e24]">
               <td class="px-3 py-1.5">${r.timestamp_sec}s</td>
               <td class="px-3 py-1.5 text-[#9ca3af]">${r.zone}</td>
               <td class="px-3 py-1.5">${r.motorcycles}</td>

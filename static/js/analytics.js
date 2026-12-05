@@ -10,11 +10,12 @@
     volume: null,
     classes: null,
     speedDensity: null,
+    periodDelay: null,
   };
 
   if (window.Chart) {
-    Chart.defaults.color = '#94a3b8';
-    Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
+    Chart.defaults.color = '#8c93a0';
+    Chart.defaults.font.family = "'Plus Jakarta Sans', system-ui, sans-serif";
   }
 
   function formatCompact(num) {
@@ -37,6 +38,68 @@
     }
   }
 
+  function renderPeriodDelayChart(payload) {
+    destroyChart('periodDelay');
+    const el = document.getElementById('chart-period-delay');
+    if (!el) return;
+    const sched = payload.time_of_day_schedule || [];
+    const labels = sched.map((s) => s.period);
+    const fixedData = sched.map((s) => s.fixed_wait_sec);
+    const smartData = sched.map((s) => s.adaptive_wait_sec);
+
+    charts.periodDelay = new Chart(el.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'Current Fixed (s)',
+            data: fixedData,
+            backgroundColor: '#ef4444',
+            borderRadius: 3,
+            barPercentage: 0.72,
+          },
+          {
+            label: 'Smart Retrofit (s)',
+            data: smartData,
+            backgroundColor: '#10b981',
+            borderRadius: 3,
+            barPercentage: 0.72,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            position: 'top',
+            align: 'end',
+            labels: { boxWidth: 8, usePointStyle: true, color: '#9ca3af', font: { size: 10 } },
+          },
+          tooltip: {
+            backgroundColor: '#14161a',
+            borderColor: '#252932',
+            borderWidth: 1,
+            titleColor: '#ffffff',
+          },
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: '#9ca3af', font: { size: 10 } },
+          },
+          y: {
+            beginAtZero: true,
+            title: { display: true, text: 'Avg Wait (sec)', color: '#8c93a0', font: { size: 10 } },
+            grid: { color: '#1f232b' },
+            ticks: { color: '#8c93a0', font: { size: 10, family: "'JetBrains Mono', monospace" } },
+          },
+        },
+      },
+    });
+  }
+
   function renderVolumeChart(payload) {
     destroyChart('volume');
     const ctx = document.getElementById('chart-volume').getContext('2d');
@@ -50,8 +113,8 @@
           {
             label: 'Total Vehicles',
             data: ts.vehicles,
-            borderColor: '#e5e7eb',
-            backgroundColor: 'rgba(229, 231, 235, 0.06)',
+            borderColor: '#eceef2',
+            backgroundColor: 'rgba(236, 238, 242, 0.06)',
             borderWidth: 1.8,
             fill: true,
             tension: 0.25,
@@ -82,8 +145,8 @@
             labels: { boxWidth: 8, usePointStyle: true, color: '#9ca3af', font: { size: 11 } },
           },
           tooltip: {
-            backgroundColor: '#111419',
-            borderColor: '#242a33',
+            backgroundColor: '#14161a',
+            borderColor: '#252932',
             borderWidth: 1,
             padding: 8,
             titleColor: '#ffffff',
@@ -91,13 +154,13 @@
         },
         scales: {
           x: {
-            grid: { color: '#1d222a' },
-            ticks: { maxTicksLimit: 12, color: '#8b94a3', font: { size: 10, family: "'JetBrains Mono', monospace" } },
+            grid: { color: '#1f232b' },
+            ticks: { maxTicksLimit: 12, color: '#8c93a0', font: { size: 10, family: "'JetBrains Mono', monospace" } },
           },
           y: {
             beginAtZero: true,
-            grid: { color: '#1d222a' },
-            ticks: { color: '#8b94a3', font: { size: 10, family: "'JetBrains Mono', monospace" } },
+            grid: { color: '#1f232b' },
+            ticks: { color: '#8c93a0', font: { size: 10, family: "'JetBrains Mono', monospace" } },
           },
         },
       },
@@ -108,9 +171,12 @@
     destroyChart('classes');
     const ctx = document.getElementById('chart-classes').getContext('2d');
     const c = payload.class_breakdown;
+    const pcuMap = payload.pcu_breakdown || {};
     const total = (c.motorcycles + c.cars + c.buses + c.trucks) || 1;
+    const totalPcu = ((pcuMap.motorcycles || 0) + (pcuMap.cars || 0) + (pcuMap.buses || 0) + (pcuMap.trucks || 0)) || 1;
 
-    const labels = ['Motorcycles', 'Cars / Taxis', 'Buses / Micros', 'Trucks'];
+    const labels = ['Motorcycles', 'Cars / Taxis', 'Buses', 'Trucks'];
+    const keys = ['motorcycles', 'cars', 'buses', 'trucks'];
     const values = [c.motorcycles, c.cars, c.buses, c.trucks];
     const colors = ['#60a5fa', '#d1d5db', '#eab308', '#ef4444'];
 
@@ -129,9 +195,9 @@
         c2.fillStyle = '#ffffff';
         c2.font = '600 20px "JetBrains Mono", monospace';
         c2.fillText(`${pct}%`, cx, cy - 7);
-        c2.fillStyle = '#8b94a3';
-        c2.font = '500 10px "Inter", sans-serif';
-        c2.fillText('TWO-WHEELERS', cx, cy + 12);
+        c2.fillStyle = '#8c93a0';
+        c2.font = '500 9px "Plus Jakarta Sans", sans-serif';
+        c2.fillText('TWO-WHEELERS', cx, cy + 11);
         c2.restore();
       },
     };
@@ -144,7 +210,7 @@
           {
             data: values,
             backgroundColor: colors,
-            borderColor: '#111419',
+            borderColor: '#14161a',
             borderWidth: 2,
             hoverOffset: 4,
           },
@@ -157,8 +223,8 @@
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: 'rgba(10, 16, 30, 0.95)',
-            borderColor: 'rgba(148, 163, 184, 0.25)',
+            backgroundColor: '#14161a',
+            borderColor: '#252932',
             borderWidth: 1,
             callbacks: {
               label(item) {
@@ -175,14 +241,15 @@
 
     const legendEl = document.getElementById('an-class-legend');
     legendEl.innerHTML = labels.map((lbl, idx) => {
-      const pct = ((values[idx] / total) * 100).toFixed(1);
+      const pct = ((values[idx] / total) * 100).toFixed(0);
+      const pcuPct = (((pcuMap[keys[idx]] || 0) / totalPcu) * 100).toFixed(0);
       return `
         <div class="subpanel flex items-center justify-between rounded px-2 py-1">
           <span class="flex items-center gap-1.5 text-[#9ca3af]">
             <span class="h-2 w-2 rounded-full" style="background:${colors[idx]}"></span>
             ${lbl.split(' ')[0]}
           </span>
-          <span class="font-medium text-white">${pct}%</span>
+          <span class="text-white">${pct}% <span class="text-[#6d7482]">(${pcuPct}% PCU)</span></span>
         </div>
       `;
     }).join('');
@@ -224,22 +291,22 @@
       data: {
         datasets: [
           {
-            label: 'Observed Road Speed',
+            label: 'Observed Speed',
             data: scatterData,
-            backgroundColor: 'rgba(52, 211, 153, 0.52)',
-            borderColor: 'rgba(52, 211, 153, 0.85)',
-            pointRadius: 4,
-            pointHoverRadius: 6,
+            backgroundColor: 'rgba(16, 185, 129, 0.5)',
+            borderColor: 'rgba(16, 185, 129, 0.85)',
+            pointRadius: 3.5,
+            pointHoverRadius: 5,
           },
           {
-            label: 'Speed Trend',
+            label: 'Congestion Trend',
             type: 'line',
             data: trendData,
-            borderColor: '#fb7185',
-            borderWidth: 2.6,
-            tension: 0.35,
-            pointRadius: 3,
-            pointBackgroundColor: '#fb7185',
+            borderColor: '#ef4444',
+            borderWidth: 2,
+            tension: 0.3,
+            pointRadius: 2.5,
+            pointBackgroundColor: '#ef4444',
             fill: false,
           },
         ],
@@ -251,17 +318,17 @@
           legend: {
             position: 'top',
             align: 'end',
-            labels: { boxWidth: 10, usePointStyle: true, color: '#cbd5e1', font: { size: 11 } },
+            labels: { boxWidth: 8, usePointStyle: true, color: '#9ca3af', font: { size: 10 } },
           },
           tooltip: {
-            backgroundColor: 'rgba(10, 16, 30, 0.95)',
-            borderColor: 'rgba(148, 163, 184, 0.25)',
+            backgroundColor: '#14161a',
+            borderColor: '#252932',
             borderWidth: 1,
             callbacks: {
               label(item) {
                 const raw = item.raw;
                 if (raw.label) {
-                  return ` [${raw.label}] Density: ${raw.x} PCU · Speed: ${raw.y} km/h (${raw.vehicles} veh)`;
+                  return ` [${raw.label}] ${raw.x} PCU · ${raw.y} km/h (${raw.vehicles} veh)`;
                 }
                 return ` Trend: ${raw.x} PCU → ${raw.y} km/h`;
               },
@@ -270,15 +337,15 @@
         },
         scales: {
           x: {
-            title: { display: true, text: 'Traffic Density (PCU Load)', color: '#94a3b8', font: { size: 11 } },
-            grid: { color: 'rgba(148, 163, 184, 0.08)' },
-            ticks: { font: { size: 10, family: "'JetBrains Mono', monospace" } },
+            title: { display: true, text: 'Traffic Density (PCU Load)', color: '#8c93a0', font: { size: 10 } },
+            grid: { color: '#1f232b' },
+            ticks: { color: '#8c93a0', font: { size: 10, family: "'JetBrains Mono', monospace" } },
           },
           y: {
             beginAtZero: true,
-            title: { display: true, text: 'Average Road Speed (km/h)', color: '#94a3b8', font: { size: 11 } },
-            grid: { color: 'rgba(148, 163, 184, 0.08)' },
-            ticks: { font: { size: 10, family: "'JetBrains Mono', monospace" } },
+            title: { display: true, text: 'Road Speed (km/h)', color: '#8c93a0', font: { size: 10 } },
+            grid: { color: '#1f232b' },
+            ticks: { color: '#8c93a0', font: { size: 10, family: "'JetBrains Mono', monospace" } },
           },
         },
       },
@@ -292,37 +359,46 @@
     const s = currentScale;
     const dailyHrs = imp.daily.commuter_hours_saved * s;
     const annualHrs = imp.annual.commuter_hours_saved * s;
+    const workYears = (imp.annual.work_years_reclaimed || 0) * s;
     const dailyLiters = imp.daily.fuel_saved_liters * s;
+    const annualLiters = imp.annual.fuel_saved_liters * s;
     const dailyNpr = imp.daily.fuel_saved_npr * s;
     const annualNpr = imp.annual.fuel_saved_npr * s;
     const dailyCo2Kg = imp.daily.co2_avoided_kg * s;
     const annualCo2Tonnes = imp.annual.co2_avoided_tonnes * s;
+    const trees = (imp.annual.trees_equivalent || 0) * s;
+    const capexAvoided = (imp.annual.sensor_capex_avoided_npr || 5500000) * s;
 
-    document.getElementById('impact-subtitle').textContent =
-      s === 1
-        ? `1 Intersection (~${formatNumber(imp.estimated_daily_vehicles)} veh/day)`
-        : `${s} Kathmandu Chowks (~${formatCompact(imp.estimated_daily_vehicles * s)} veh/day)`;
+    const scaleLabel = s === 1
+      ? `1 intersection (~${formatNumber(imp.estimated_daily_vehicles)} veh/day) · Zero physical ground sensors`
+      : `${s} Nepal intersections (~${formatCompact(imp.estimated_daily_vehicles * s)} veh/day) · Pure software CCTV retrofit`;
+    document.getElementById('impact-subtitle').textContent = scaleLabel;
 
-    document.getElementById('impact-daily-hours').textContent = `${formatNumber(dailyHrs, 0)} hrs`;
-    document.getElementById('impact-annual-hours').textContent = formatCompact(annualHrs);
+    document.getElementById('impact-annual-hours').textContent = `${formatCompact(annualHrs)} hrs`;
+    document.getElementById('impact-daily-hours').textContent = `${formatNumber(dailyHrs, 0)} hrs/day`;
+    document.getElementById('impact-work-years').textContent = formatNumber(workYears, 0);
 
-    document.getElementById('impact-daily-npr').textContent = `NPR ${formatCompact(dailyNpr)}`;
-    document.getElementById('impact-daily-liters').textContent = `${formatNumber(dailyLiters, 0)} L / day`;
     document.getElementById('impact-annual-npr').textContent = `NPR ${formatCompact(annualNpr)}`;
+    document.getElementById('impact-daily-npr').textContent = `NPR ${formatCompact(dailyNpr)}/day`;
+    document.getElementById('impact-daily-liters').textContent = `${formatNumber(dailyLiters, 0)} L/day`;
+    document.getElementById('impact-annual-liters').textContent = `${formatCompact(annualLiters)} L/yr`;
 
-    document.getElementById('impact-daily-co2').textContent =
-      dailyCo2Kg >= 1000 ? `${(dailyCo2Kg / 1000).toFixed(2)} t` : `${formatNumber(dailyCo2Kg, 0)} kg`;
     document.getElementById('impact-annual-co2').textContent = `${formatNumber(annualCo2Tonnes, 1)} t`;
+    document.getElementById('impact-daily-co2').textContent =
+      dailyCo2Kg >= 1000 ? `${(dailyCo2Kg / 1000).toFixed(2)} t/day` : `${formatNumber(dailyCo2Kg, 0)} kg/day`;
+    document.getElementById('impact-trees').textContent = formatNumber(trees, 0);
+
+    document.getElementById('impact-capex').textContent = `NPR ${formatCompact(capexAvoided)}`;
 
     const zonesStrip = document.getElementById('an-zones-strip');
     const zones = payload.zones || [];
     zonesStrip.innerHTML = zones.map((z) => `
       <div class="subpanel rounded-md px-3 py-2">
         <div class="flex items-center justify-between">
-          <span class="text-[11px] font-medium text-[#e6e9ef]">${z.zone}</span>
-          <span class="font-mono text-[10px] font-medium text-emerald-400">Green ${z.recommended_green_sec}s</span>
+          <span class="text-[11px] font-medium text-[#eceef2]">${z.zone}</span>
+          <span class="font-mono text-[10px] font-medium text-emerald-400">Rec. Green ${z.recommended_green_sec}s</span>
         </div>
-        <div class="mt-1 flex justify-between font-mono text-[10px] text-[#8b94a3]">
+        <div class="mt-1 flex justify-between font-mono text-[10px] text-[#8c93a0]">
           <span>Avg PCU: ${z.avg_pcu}</span>
           <span>Avg Speed: ${z.avg_speed_kmh} km/h</span>
         </div>
@@ -354,12 +430,14 @@
       : 'Peak second in CCTV clip';
     document.getElementById('an-kpi-peak-pcu').textContent = `${kpis.peak_pcu_load} PCU`;
     document.getElementById('an-kpi-bike-share').textContent = `${kpis.motorbike_share_pct}%`;
+    const heavyEl = document.getElementById('an-kpi-heavy-pcu');
+    if (heavyEl) heavyEl.textContent = `Heavy PCU load: ${kpis.heavy_pcu_share_pct ?? 0}%`;
     document.getElementById('an-kpi-peak-speed').textContent = `${kpis.peak_speed_kmh} km/h`;
     document.getElementById('an-kpi-overall-speed').textContent = `Overall avg: ${kpis.avg_speed_overall_kmh} km/h`;
 
     const peakBadges = document.getElementById('an-peak-badges');
     peakBadges.innerHTML = (kpis.congestion_windows || []).map((w) => `
-      <span class="subpanel rounded px-1.5 py-0.5 font-mono text-[10px] text-[#c9d1dc]">${w}</span>
+      <span class="subpanel rounded px-1.5 py-0.5 font-mono text-[10px] text-[#c8cdd6]">${w}</span>
     `).join('');
 
     const imp = payload.impact_projection;
@@ -379,17 +457,30 @@
         `${formatNumber(imp.estimated_daily_vehicles)} veh/day capacity`;
     }
 
+    const cvrBody = document.getElementById('an-current-vs-tbody');
+    if (cvrBody) {
+      const rows = payload.current_vs_retrofit || [];
+      cvrBody.innerHTML = rows.map((r) => `
+        <tr class="hover:bg-[#1b1e24]">
+          <td class="px-3 py-2 font-sans text-xs font-medium text-[#eceef2]">${r.metric}</td>
+          <td class="px-3 py-2 text-[#9ca3af]">${r.current}</td>
+          <td class="px-3 py-2 text-white">${r.retrofit}</td>
+          <td class="px-3 py-2 text-right font-medium text-emerald-400">${r.delta}</td>
+        </tr>
+      `).join('');
+    }
+
     const actionsEl = document.getElementById('an-actions-grid');
     if (actionsEl) {
       const actions = payload.data_actions || [];
       actionsEl.innerHTML = actions.map((item) => `
-        <div class="subpanel rounded-md p-3">
+        <div class="subpanel rounded-md p-3.5">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[10px] uppercase tracking-wider text-[#8b94a3]">${item.category}</span>
+            <span class="font-mono text-[10px] uppercase tracking-wider text-[#8c93a0]">${item.category}</span>
             <span class="font-mono text-[11px] font-medium text-emerald-400">${item.metric}</span>
           </div>
-          <div class="mt-1 text-xs font-semibold text-white">${item.title}</div>
-          <p class="mt-1.5 text-[11px] leading-relaxed text-[#9ca3af]">${item.detail}</p>
+          <div class="mt-1.5 text-xs font-semibold text-white">${item.title}</div>
+          <p class="mt-1.5 text-xs leading-relaxed text-[#9ca3af]">${item.detail}</p>
         </div>
       `).join('');
     }
@@ -402,18 +493,36 @@
           .map(([z, sec]) => `${z.split('(')[0].trim()}: ${sec}s`)
           .join(' · ');
         return `
-          <tr class="hover:bg-[#171b22]">
+          <tr class="hover:bg-[#1b1e24]">
             <td class="px-3 py-2">
               <div class="font-sans text-xs font-medium text-white">${row.period}</div>
-              <div class="text-[10px] text-[#6b7280]">${row.hours}</div>
+              <div class="text-[10px] text-[#6d7482]">${row.hours}</div>
             </td>
-            <td class="px-3 py-2 text-[#c9d1dc]">${row.avg_speed_kmh} km/h</td>
+            <td class="px-3 py-2 text-[#c8cdd6]">${row.avg_speed_kmh} km/h</td>
+            <td class="px-3 py-2">
+              <span class="text-[#8c93a0]">${row.fixed_wait_sec}s→</span><span class="text-white">${row.adaptive_wait_sec}s</span>
+              <span class="ml-1 text-emerald-400">(-${row.wait_reduction_pct}%)</span>
+            </td>
             <td class="px-3 py-2 text-emerald-400">${splitText}</td>
           </tr>
         `;
       }).join('');
     }
 
+    const roadmapEl = document.getElementById('an-roadmap-grid');
+    if (roadmapEl) {
+      const roadmap = payload.rollout_roadmap || [];
+      roadmapEl.innerHTML = roadmap.map((step) => `
+        <div class="subpanel rounded-md p-4">
+          <div class="font-mono text-[10px] uppercase tracking-wider text-emerald-400">${step.phase}</div>
+          <div class="mt-1 text-xs font-semibold text-white">${step.title}</div>
+          <div class="mt-0.5 font-mono text-[11px] text-[#8c93a0]">${step.sites}</div>
+          <p class="mt-2 text-xs leading-relaxed text-[#9ca3af]">${step.deliverable}</p>
+        </div>
+      `).join('');
+    }
+
+    renderPeriodDelayChart(payload);
     renderVolumeChart(payload);
     renderClassDoughnutChart(payload);
     renderSpeedDensityChart(payload);
