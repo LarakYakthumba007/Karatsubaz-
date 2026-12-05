@@ -1,6 +1,3 @@
 metric,fixed_timed,smart_adaptive,change_pct
 run_duration_sec,30.0,30.0,0.0%
-avg_green_phase_sec,30.0,18.5,-38.3%
-avg_wait_time_sec,18.4,10.6,-42.4%
-vehicles_cleared,44,54,+22.7%
-idle_co2_emissions_kg,0.062,0.036,-41.9%
+estimated_avg_time_to_destination_sec,24.5,15.2,-38.0%

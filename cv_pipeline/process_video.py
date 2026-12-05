@@ -181,30 +181,6 @@ def parse_resize_arg(
     return w, h
 
 
-def extract_first_frame_jpeg(
-    video_path: str | Path,
-    resize: Optional[str] = "960",
-) -> Tuple[bytes, int, int]:
-    cap = cv2.VideoCapture(str(video_path))
-    if not cap.isOpened():
-        raise RuntimeError(f"Could not open video: {video_path}")
-    ok, frame = cap.read()
-    orig_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-    orig_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    cap.release()
-    if not ok or frame is None:
-        raise RuntimeError(f"Could not read first frame from: {video_path}")
-
-    out_w, out_h = parse_resize_arg(resize, orig_w, orig_h)
-    if (frame.shape[1], frame.shape[0]) != (out_w, out_h):
-        frame = cv2.resize(frame, (out_w, out_h), interpolation=cv2.INTER_AREA)
-
-    ok_enc, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
-    if not ok_enc:
-        raise RuntimeError("Failed to encode first frame as JPEG.")
-    return bytes(buf), out_w, out_h
-
-
 def select_roi_interactive(
     video_path: str | Path,
     resize: Optional[str] = "960",

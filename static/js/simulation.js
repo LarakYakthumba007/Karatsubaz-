@@ -21,9 +21,6 @@
   const ALL_RED_TIME = 1.0;
   const EMERGENCY_YELLOW_TIME = 2.0;
 
-  const FUEL_PRICE_NPR_PER_L = 170.0;
-  const CO2_KG_PER_L = 2.31;
-
   const CSV_COLUMNS = ['metric', 'fixed_timed', 'smart_adaptive', 'change_pct'];
 
   const VEHICLE_SPECS = {
@@ -37,7 +34,7 @@
       minGap: 5.5,
       timeHeadway: 0.42,
       reactionSec: 0.22,
-      idleFuelLph: 0.18,
+      idleCo2KgPerHr: 0.4158,
       colors: ['#60a5fa', '#93c5fd', '#3b82f6'],
     },
     car: {
@@ -50,7 +47,7 @@
       minGap: 9.0,
       timeHeadway: 0.62,
       reactionSec: 0.36,
-      idleFuelLph: 0.70,
+      idleCo2KgPerHr: 1.617,
       colors: ['#e5e7eb', '#d1d5db', '#9ca3af', '#cbd5e1'],
     },
     bus: {
@@ -63,7 +60,7 @@
       minGap: 11.0,
       timeHeadway: 0.85,
       reactionSec: 0.52,
-      idleFuelLph: 1.50,
+      idleCo2KgPerHr: 3.465,
       colors: ['#eab308', '#d97706', '#f59e0b'],
     },
     truck: {
@@ -76,7 +73,7 @@
       minGap: 11.0,
       timeHeadway: 0.90,
       reactionSec: 0.56,
-      idleFuelLph: 1.50,
+      idleCo2KgPerHr: 3.465,
       colors: ['#dc2626', '#ef4444', '#b91c1c'],
     },
     ambulance: {
@@ -89,7 +86,7 @@
       minGap: 8.5,
       timeHeadway: 0.45,
       reactionSec: 0.14,
-      idleFuelLph: 0.90,
+      idleCo2KgPerHr: 2.079,
       colors: ['#ffffff'],
     },
   };
@@ -211,14 +208,14 @@
         W: [[], []],
       };
 
-      this.totalSpawned = 0;
       this.totalCleared = 0;
       this.completedWaitSum = 0;
+      this.completedTravelSum = 0;
       this.maxQueueLength = 0;
       this.currentQueueLength = 0;
       this.queueIntegral = 0;
       this.greenDurations = [];
-      this.idleFuelLiters = 0;
+      this.idleCo2Kg = 0;
       this.lastAmbulanceClearSec = null;
       this.nextVehId = 1;
     }
@@ -246,14 +243,13 @@
         reactionTimer: 0,
         wasStopped: false,
         isBraking: false,
-        idleFuelLph: spec.idleFuelLph,
+        idleCo2KgPerHr: spec.idleCo2KgPerHr,
         s: -spec.length,
         speed: spec.maxSpeed * 0.72,
         spawnTime: this.simTime,
         waitTime: 0,
         clearedCounted: false,
       };
-      this.totalSpawned += 1;
 
       const laneVehs = this.vehicles.filter((v) => v.dir === veh.dir && v.lane === veh.lane);
       let minRear = Infinity;
@@ -480,7 +476,7 @@
           for (let k = 0; k < queue.length; k++) {
             const bv = queue[k];
             bv.waitTime += dt;
-            this.idleFuelLiters += (bv.idleFuelLph / 3600.0) * dt;
+            this.idleCo2Kg += (bv.idleCo2KgPerHr / 3600.0) * dt;
           }
 
           let minRear = Infinity;
@@ -491,11 +487,13 @@
               if (rear < minRear) minRear = rear;
             }
           }
-          if (minRear > 10) {
-            const nextV = queue.shift();
+          const nextV = queue[0];
+          if (minRear > nextV.minGap + 4) {
+            queue.shift();
             nextV.s = -nextV.length * 0.5;
-            nextV.speed = 14;
+            nextV.speed = 16;
             nextV.wasStopped = false;
+            nextV.reactionTimer = 0;
             this.vehicles.push(nextV);
           }
           backlogQueued += queue.length;
@@ -530,11 +528,12 @@
             let obstacleGap = 1e6;
             let relSpeed = 0;
             let hardStopFront = EXIT_S + 100;
+            let effectiveMinGap = v.minGap;
 
             if (leader) {
               const leaderRear = leader.s - leader.length * 0.5;
               const gap = leaderRear - front;
-              const effectiveMinGap = (v.type === 'motorcycle' && leader.type === 'motorcycle') ? 4.8 : v.minGap;
+              effectiveMinGap = (v.type === 'motorcycle' && leader.type === 'motorcycle') ? 4.8 : v.minGap;
               if (gap < obstacleGap) {
                 obstacleGap = gap;
                 relSpeed = v.speed - leader.speed;
@@ -543,10 +542,10 @@
             }
 
             const mustStopForSignal =
-              light === 'red' ||
+              (light === 'red' && front <= STOP_S + 0.5) ||
               (light === 'yellow' && front <= STOP_S - 14);
 
-            if (mustStopForSignal && front <= STOP_S + 3) {
+            if (mustStopForSignal) {
               const stopGap = STOP_S - front;
               if (stopGap < obstacleGap) {
                 obstacleGap = stopGap;
@@ -555,27 +554,34 @@
               hardStopFront = Math.min(hardStopFront, STOP_S);
             }
 
-            const s0 = v.minGap;
-            const safeGap = Math.max(0.5, obstacleGap);
-            const desiredDynGap =
-              s0 +
-              Math.max(
-                0,
-                v.speed * v.timeHeadway +
-                  (v.speed * relSpeed) / (2 * Math.sqrt(v.maxAccel * v.comfortDecel))
-              );
+            let accel = v.maxAccel * (1 - Math.pow(v.speed / Math.max(1, desiredSpeed), 4));
 
-            const freeTerm = 1 - Math.pow(v.speed / Math.max(1, desiredSpeed), 4);
-            const intTerm = Math.pow(desiredDynGap / safeGap, 2);
-            let accel = v.maxAccel * (freeTerm - intTerm);
+            if (obstacleGap < 1e5) {
+              const s0 = mustStopForSignal && obstacleGap === (STOP_S - front) ? 1.5 : effectiveMinGap;
+              const safeGap = Math.max(0.5, obstacleGap);
+              const desiredDynGap =
+                s0 +
+                Math.max(
+                  0,
+                  v.speed * v.timeHeadway +
+                    (v.speed * relSpeed) / (2 * Math.sqrt(v.maxAccel * v.comfortDecel))
+                );
+              const intTerm = Math.pow(desiredDynGap / safeGap, 2);
+              accel = v.maxAccel * (1 - Math.pow(v.speed / Math.max(1, desiredSpeed), 4) - intTerm);
+            }
+
             accel = clip(accel, -v.comfortDecel * 2.4, v.maxAccel);
 
-            if (v.wasStopped && accel > 2) {
-              v.reactionTimer += dt;
-              if (v.reactionTimer < v.reactionSec) {
-                accel = 0;
+            if (v.wasStopped) {
+              if (accel > 1.5) {
+                v.reactionTimer += dt;
+                if (v.reactionTimer < v.reactionSec) {
+                  accel = 0;
+                } else {
+                  v.wasStopped = false;
+                  v.reactionTimer = 0;
+                }
               } else {
-                v.wasStopped = false;
                 v.reactionTimer = 0;
               }
             }
@@ -585,22 +591,20 @@
             v.s += v.speed * dt;
 
             if (v.s + v.length * 0.5 > hardStopFront) {
-              v.s = hardStopFront - v.length * 0.5;
+              v.s = Math.min(v.s, hardStopFront - v.length * 0.5);
               v.speed = 0;
               v.isBraking = true;
             }
 
-            if (v.speed < 2.0) {
+            if (v.speed <= 0.05 && accel <= 0.5) {
               v.wasStopped = true;
-            } else {
-              v.reactionTimer = 0;
             }
 
             const isQueued = v.s <= STOP_S + 6 && v.speed < 10;
             if (isQueued) {
               v.waitTime += dt;
               onCanvasQueued += 1;
-              this.idleFuelLiters += (v.idleFuelLph / 3600.0) * dt;
+              this.idleCo2Kg += (v.idleCo2KgPerHr / 3600.0) * dt;
             }
 
             const clearMark = v.turn === 'left' ? (TURN_ENTRY_S + TURN_ARC_LEN + 14) : CLEAR_S;
@@ -608,6 +612,7 @@
               v.clearedCounted = true;
               this.totalCleared += 1;
               this.completedWaitSum += v.waitTime;
+              this.completedTravelSum += this.simTime - v.spawnTime;
               if (v.type === 'ambulance') {
                 this.lastAmbulanceClearSec = this.simTime - v.spawnTime;
               }
@@ -662,6 +667,34 @@
       const denom = this.totalCleared + activeCount;
       if (denom === 0) return 0;
       return (this.completedWaitSum + activeWait) / denom;
+    }
+
+    getEstimatedAvgDestinationSec() {
+      let activeEst = 0;
+      let activeCount = 0;
+      for (let i = 0; i < this.vehicles.length; i++) {
+        const v = this.vehicles[i];
+        if (!v.clearedCounted) {
+          const targetS = v.turn === 'left' ? (TURN_ENTRY_S + TURN_ARC_LEN + 14) : CLEAR_S;
+          const remDist = Math.max(0, targetS - Math.max(0, v.s));
+          activeEst += (this.simTime - v.spawnTime) + (remDist / v.maxSpeed);
+          activeCount += 1;
+        }
+      }
+      for (let d = 0; d < DIRECTIONS.length; d++) {
+        for (let l = 0; l < 2; l++) {
+          const bl = this.backlogs[DIRECTIONS[d]][l];
+          for (let k = 0; k < bl.length; k++) {
+            const bv = bl[k];
+            const targetS = bv.turn === 'left' ? (TURN_ENTRY_S + TURN_ARC_LEN + 14) : CLEAR_S;
+            activeEst += (this.simTime - bv.spawnTime) + (targetS / bv.maxSpeed);
+            activeCount += 1;
+          }
+        }
+      }
+      const denom = this.totalCleared + activeCount;
+      if (denom === 0) return 0;
+      return (this.completedTravelSum + activeEst) / denom;
     }
 
     getRemainingPhaseSec() {
@@ -1086,16 +1119,14 @@
     const fixedWaitAvg = fixedWorld.getAverageWaitSeconds();
     const smartWaitAvg = adaptiveWorld.getAverageWaitSeconds();
 
+    const fixedDestAvg = fixedWorld.getEstimatedAvgDestinationSec();
+    const smartDestAvg = adaptiveWorld.getEstimatedAvgDestinationSec();
+
     const fixedQueueAvg = fixedWorld.getAverageQueueLength();
     const smartQueueAvg = adaptiveWorld.getAverageQueueLength();
 
-    const fixedFuel = fixedWorld.idleFuelLiters;
-    const smartFuel = adaptiveWorld.idleFuelLiters;
-    const fixedFuelNpr = fixedFuel * FUEL_PRICE_NPR_PER_L;
-    const smartFuelNpr = smartFuel * FUEL_PRICE_NPR_PER_L;
-
-    const fixedCo2 = fixedFuel * CO2_KG_PER_L;
-    const smartCo2 = smartFuel * CO2_KG_PER_L;
+    const fixedCo2 = fixedWorld.idleCo2Kg;
+    const smartCo2 = adaptiveWorld.idleCo2Kg;
 
     const rows = [
       {
@@ -1123,16 +1154,10 @@
         change_pct: formatPctDelta(fixedWaitAvg, smartWaitAvg),
       },
       {
-        metric: 'total_vehicles_spawned',
-        fixed_timed: fixedWorld.totalSpawned,
-        smart_adaptive: adaptiveWorld.totalSpawned,
-        change_pct: '0.0%',
-      },
-      {
-        metric: 'vehicles_cleared',
-        fixed_timed: fixedWorld.totalCleared,
-        smart_adaptive: adaptiveWorld.totalCleared,
-        change_pct: formatPctDelta(fixedWorld.totalCleared, adaptiveWorld.totalCleared),
+        metric: 'estimated_avg_time_to_destination_sec',
+        fixed_timed: Number(fixedDestAvg.toFixed(2)),
+        smart_adaptive: Number(smartDestAvg.toFixed(2)),
+        change_pct: formatPctDelta(fixedDestAvg, smartDestAvg),
       },
       {
         metric: 'avg_queue_length',
@@ -1145,18 +1170,6 @@
         fixed_timed: fixedWorld.maxQueueLength,
         smart_adaptive: adaptiveWorld.maxQueueLength,
         change_pct: formatPctDelta(fixedWorld.maxQueueLength, adaptiveWorld.maxQueueLength),
-      },
-      {
-        metric: 'idle_fuel_liters',
-        fixed_timed: Number(fixedFuel.toFixed(4)),
-        smart_adaptive: Number(smartFuel.toFixed(4)),
-        change_pct: formatPctDelta(fixedFuel, smartFuel),
-      },
-      {
-        metric: 'idle_fuel_cost_npr',
-        fixed_timed: Number(fixedFuelNpr.toFixed(2)),
-        smart_adaptive: Number(smartFuelNpr.toFixed(2)),
-        change_pct: formatPctDelta(fixedFuelNpr, smartFuelNpr),
       },
       {
         metric: 'idle_co2_emissions_kg',

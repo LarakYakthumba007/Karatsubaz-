@@ -73,26 +73,6 @@ ADAPTIVE_SIGNAL_DEFAULTS: Dict[str, float] = {
     "fixed_green_sec": 30.0,
 }
 
-NEPAL_IMPACT_CONSTANTS: Dict[str, Any] = {
-    "idle_fuel_l_per_hr": {
-        "motorcycle": 0.18,
-        "bicycle": 0.0,
-        "car": 0.70,
-        "bus": 1.50,
-        "truck": 1.50,
-    },
-    "fuel_price_npr_per_liter": 170.0,
-    "co2_kg_per_liter": 2.31,
-    "avg_passengers_per_vehicle": {
-        "motorcycle": 1.3,
-        "car": 2.1,
-        "bus": 26.0,
-        "truck": 1.5,
-    },
-    "adaptive_wait_reduction_ratio": 0.34,
-    "avg_fixed_wait_sec_baseline": 44.0,
-}
-
 
 def compute_pcu_load(
     motorcycles: int = 0,

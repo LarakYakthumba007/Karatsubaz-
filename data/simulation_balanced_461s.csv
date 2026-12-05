@@ -1,0 +1,11 @@
+metric,fixed_timed,smart_adaptive,change_pct
+run_duration_sec,460.5,460.5,0.0%
+scenario,balanced,balanced,
+avg_green_phase_sec,30,21.5,-28.3%
+avg_wait_time_sec,12.08,14.4,+19.2%
+estimated_avg_time_to_destination_sec,17.94,20.56,+14.6%
+vehicles_cleared,667,607,-9.0%
+avg_queue_length,17.91,21.45,+19.8%
+max_queue_length,33,75,+127.3%
+idle_co2_emissions_kg,2.7241,3.0375,+11.5%
+ambulance_clearance_sec,23.84,7.3,-69.4%

@@ -1,0 +1,13 @@
+metric,fixed_timed,smart_adaptive,change_pct
+run_duration_sec,300.9,300.9,0.0%
+scenario,balanced,balanced,
+avg_green_phase_sec,30,19.2,-35.9%
+avg_wait_time_sec,12.27,9.26,-24.5%
+total_vehicles_spawned,452,452,0.0%
+vehicles_cleared,423,434,+2.6%
+avg_queue_length,18.3,13.72,-25.0%
+max_queue_length,33,30,-9.1%
+idle_fuel_liters,0.7834,0.5658,-27.8%
+idle_fuel_cost_npr,133.18,96.18,-27.8%
+idle_co2_emissions_kg,1.8097,1.307,-27.8%
+ambulance_clearance_sec,34.66,5.25,-84.8%
