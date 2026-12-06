@@ -2,7 +2,7 @@
 
 Software retrofit for Kathmandu intersections consisting of:
 1. A web simulation comparing **Fixed-Timing** vs. **Smart Adaptive PCU-Weighted** traffic lights on an identical 4-way crossroad, saving run-wide averages to `data/simulation_summary.csv` with one-click CSV export.
-2. A standalone CLI computer vision pipeline (`cv_pipeline/process_video.py`) running YOLO + DeepSORT + 4-point ROI selection + speed & PCU logging on road CCTV `.mp4` videos.
+2. A standalone CLI computer vision pipeline (`cv_pipeline/process_video.py`) running YOLO + DeepSORT + 4-point ROI selection + speed and PCU logging on road CCTV `.mp4` videos.
 
 ## Setup
 
